@@ -1,32 +1,95 @@
-.DS_Store
-._*
-
-# Local environment and credentials
-.venv/
-venv/
+# Local configuration and credentials
 .env
 .env.*
-!.env.example
+.envrc
+*.env
+*.env.*
 *.pem
 *.key
+*.p12
+*.pfx
+*.jks
+credentials.json
+*credentials*.json
+service-account*.json
+secrets.json
+secrets.local.*
+.netrc
+.npmrc
+.git-credentials
+id_rsa
+id_ed25519
+cookies.txt
 
-# Python caches and build outputs
+# Virtual environments, dependencies and build artifacts
+.venv/
+.venv*/
+venv/
+venv*/
+env/
+ENV/
+.virtualenv/
+virtualenv/
+node_modules/
 __pycache__/
 *.py[cod]
-.pytest_cache/
-.coverage
-htmlcov/
 build/
 dist/
 *.egg-info/
 
-# Private work files, test exports and third-party references
-.work/
+# AI models and weights
+models/
+model_weights/
+checkpoints/
+*.safetensors
+*.gguf
+*.onnx
+*.pt
+*.pth
+*.ckpt
+*.tflite
+pytorch_model*.bin
+*.mlmodel
+*.mlpackage/
+*.mlmodelc/
+
+# Caches, test artifacts and temporary files
+.cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+.DS_Store
+._*
+*.log
+*.swp
+*.tmp
+*.temp
+*.bak
+*.part
+*.ytdl
+/tmp/
+/temp/
+/.work/
+/references/
+
+# Video inputs, generated cutaways and clip exports
 /tests/output/
 /output/
-/references/
+/outputs/
+/downloads/
+/generated/
+/exports/
 *.mp4
 *.mov
 *.mkv
 *.webm
-!/assets/memes/videos/*.mp4
+*.avi
+*.m4v
+*.mpeg
+*.mpg
