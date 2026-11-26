@@ -19,6 +19,7 @@ const views = {
   compare: document.getElementById("view-compare"),
   clips: document.getElementById("view-clips"),
   settings: document.getElementById("view-settings"),
+  youtube: document.getElementById("view-youtube"),
 };
 
 // Source tabs
@@ -122,6 +123,7 @@ const ROUTE_MAP = {
   "/overview": "overview",
   "/clips": "clips",
   "/settings": "settings",
+  "/youtube": "youtube",
 };
 
 function switchView(viewName, pushHistory = true) {
@@ -140,6 +142,7 @@ function switchView(viewName, pushHistory = true) {
     }
   }
   shell.classList.remove("mobile-nav-open");
+  document.dispatchEvent(new CustomEvent("clipzy:view", { detail: viewName }));
 }
 
 for (const btn of navButtons) {
@@ -531,6 +534,18 @@ function buildClipCard(clip) {
   dl.textContent = "Download MP4";
 
   actions.append(playBtn, fsBtn, dl);
+  if (clip.youtube_review_id) {
+    const review = document.createElement("a");
+    review.className = "btn-secondary";
+    review.href = `/youtube?clip=${encodeURIComponent(clip.youtube_review_id)}`;
+    review.textContent = "Review & Upload";
+    review.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !window.openYouTubeReview) return;
+      event.preventDefault();
+      window.openYouTubeReview(clip.youtube_review_id);
+    });
+    actions.append(review);
+  }
   body.append(title, sub, actions);
   card.append(frame, body);
   return card;

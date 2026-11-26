@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import uvicorn
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -28,6 +28,8 @@ from .ingest import JobCancelled, probe_local_video, probe_youtube_metadata, val
 from .meme_history import MemeHistoryStore
 from .meme_providers import get_provider_statuses
 from .pipeline import run_local_pipeline, run_url_or_local_pipeline
+from . import youtube_web
+from .youtube_review import make_context
 
 logger = logging.getLogger("clipper.web")
 
@@ -53,6 +55,7 @@ async def _lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="AI Viral Clipper", lifespan=_lifespan)
+app.include_router(youtube_web.router)
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -115,6 +118,17 @@ def _set_state(**kwargs: Any) -> None:
         _JOB_STATE.update(kwargs)
 
 
+def _prepare_youtube_review(clip_ui, rendered, mp4, language, *, labels=None, comparison=False):
+    try:
+        context = make_context(rendered, labels, comparison=comparison)
+        clip_ui["youtube_review_id"] = youtube_web.library.retain(
+            mp4, clip_ui, context, language if language in ("en", "hi", "hinglish") else "en",
+        )
+    except Exception:
+        # Publishing storage is independent of rendering and the existing download endpoints.
+        logger.warning("Could not prepare a YouTube Studio draft for a generated MP4.")
+
+
 def _compute_session_stats(clips: List[Dict[str, Any]]) -> Dict[str, Any]:
     total_dur = round(sum(float(c.get("duration") or 0.0) for c in clips), 2)
     total_mb = round(sum(float(c.get("size_mb") or 0.0) for c in clips), 2)
@@ -130,7 +144,10 @@ def _compute_session_stats(clips: List[Dict[str, Any]]) -> Dict[str, Any]:
 @app.get("/overview")
 @app.get("/clips")
 @app.get("/settings")
-def index():
+@app.get("/youtube")
+def index(request: Request):
+    if request.url.path == "/" and ("code" in request.query_params or "error" in request.query_params):
+        return youtube_web.oauth_callback(request)
     idx = STATIC_DIR / "index.html"
     if not idx.exists():
         raise HTTPException(status_code=404, detail="UI not found")
@@ -279,6 +296,7 @@ def _run_job_worker(
                 "download_url": f"/api/clips/{mp4.name}?download=1",
                 "preview_url": f"/api/clips/{mp4.name}",
             })
+            _prepare_youtube_review(clips_ui[-1], c, mp4, opts.caption_language)
 
         _set_state(
             status="completed",
@@ -500,7 +518,7 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
     if host != "127.0.0.1":
         raise ValueError("Server must bind strictly to 127.0.0.1")
     try:
-        uvicorn.run(app, host=host, port=port, log_level="info")
+        uvicorn.run(app, host=host, port=port, log_level="info", access_log=False, proxy_headers=False)
     finally:
         _cleanup_session_dir()
 
@@ -701,6 +719,8 @@ def _run_compare_worker(
                 "download_url": f"/api/compare/clips/{mp4.name}?download=1",
                 "preview_url": f"/api/compare/clips/{mp4.name}",
             })
+            _prepare_youtube_review(clips_ui[-1], c, mp4, opts.caption_language,
+                                    labels=(opts.game_a, opts.game_b), comparison=True)
 
         _set_compare_state(
             status="completed",

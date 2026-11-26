@@ -30,7 +30,7 @@ def test_phase3_compare_routes_probe_and_generation(tmp_path: Path):
     web._TEST_CONFIG["compare_output_dir_override"] = cmp_out
     web._TEST_CONFIG["compare_work_dir_override"] = cmp_work
 
-    client = TestClient(web.app)
+    client = TestClient(web.app, base_url="http://127.0.0.1:8765")
 
     # 1. Dedicated routes & category discovery
     page = client.get("/compare")
@@ -106,6 +106,13 @@ def test_phase3_compare_routes_probe_and_generation(tmp_path: Path):
     dl = client.get(c0["download_url"])
     assert dl.status_code == 200
     assert dl.headers["content-type"].startswith("video/mp4")
+    studio_clip = f"/api/youtube/clips/{c0['youtube_review_id']}"
+    draft = client.get(studio_clip).json()
+    assert draft["kind"] == "Compare"
+    assert draft["resolution"] == c0["resolution"]
+    assert draft["metadata"]["title"]
+    assert client.get(studio_clip + "/video", headers={"Range": "bytes=0-31"}).status_code == 206
+
     probe = json.loads(
         subprocess.check_output(
             ["ffprobe", "-v", "error", "-show_format", "-of", "json", str(cmp_out / c0["filename"])],

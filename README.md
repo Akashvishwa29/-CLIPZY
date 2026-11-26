@@ -9,6 +9,7 @@ Clipzy AI, also called AI Viral Clipper, is a local macOS app for turning long g
 | **Create Clips** | Find highlights in a local recording or an authorized YouTube replay. Choose the clip count and duration, then apply automatic vertical framing, captions, and optional zooms, memes, and sound effects. |
 | **Compare** | Match and synchronize moments from two sources. Choose Top and Bottom, Before and After, Side by Side, or Smart Auto. Control the clip count, duration, captions, and which source audio is used. |
 | **Generated Clips** | Preview and download clips from the current session. Filter the gallery to All Clips, Viral Clips, or Comparison Clips. |
+| **YouTube Studio** | Retain generated MP4s for review, draft metadata locally, and optionally upload to an authorized YouTube channel. |
 
 Both workflows support English, Hindi, and Hinglish captions. Compare defaults to Hinglish. MP4 exports use H.264/AAC at 30 fps, with 1080 × 1920 as the default and a 720 × 1280 low-resource option. Advanced AI Editing is independently opt-in for each workflow, with presets and Local Only processing by default.
 
@@ -33,6 +34,28 @@ The installer creates a `.venv` and installs the Python dependencies. The launch
 3. **Preview and download.** Review the results in Generated Clips and download the MP4s you want before ending the session. Browser previews use temporary session storage.
 
 YouTube retrieval requires internet access. If a replay is inaccessible, use a local copy you are authorized to process.
+
+## YouTube Studio publishing
+
+Clipzy prepares a local title, description, hashtags, search tags, and category when a Create Clips or Compare render completes. Select **Review & Upload** from a generated clip, or find it in [YouTube Studio](http://127.0.0.1:8765/youtube). Edit or regenerate the draft in English, Hindi, or Roman Hinglish. Studio keeps its copy under the ignored `.work/youtube-studio/` directory, including after you clear a generation session or restart the app. **Remove Studio copy** frees local space and retains completed upload receipts.
+
+### One-time Google setup
+
+1. Open a Google Cloud project you control and enable **YouTube Data API v3**. [API Library](https://console.cloud.google.com/apis/library/youtube.googleapis.com)
+2. Configure Google Auth Platform branding, audience, and data access. If the project is in Testing, add the Google account you plan to use as a test user. Clipzy requests `youtube.upload` for uploads and `youtube.readonly` to identify the channel and verify uploaded videos. [Google Auth Platform](https://console.cloud.google.com/auth/overview)
+3. Create an OAuth client of type **Desktop app**. Save the downloaded JSON as `.work/youtube-credentials.json` in the Clipzy repository. To keep the file elsewhere, set `CLIPZY_YOUTUBE_CREDENTIALS` to its absolute path before launching. Keep the file private, for example with `chmod 600 .work/youtube-credentials.json`. [Google Desktop OAuth guide](https://developers.google.com/identity/protocols/oauth2/native-app)
+4. Open Clipzy using its `http://127.0.0.1` URL. In **YouTube Studio**, review the privacy terms, click **Connect YouTube Account**, and grant the requested permissions through Google. Pick the intended channel during Google sign-in if offered. To switch channels, disconnect and sign in again. Clipzy uses a PKCE loopback callback and the macOS login Keychain. Google may require renewed consent when a Testing grant expires.
+
+### Review and upload
+
+- Review the preview and destination. Choose audience and applicable altered-content disclosure and set visibility. Private is the default. Confirm your review and press **Upload to YouTube**. Editing the review resets approval.
+- The queue processes explicitly approved uploads one at a time and shows the bytes acknowledged by YouTube. Pause an upload, then reopen its saved review to resume. If the final response is lost, Clipzy checks the existing session. If the session can no longer establish what happened, check for the original video in YouTube Studio. Clipzy blocks a replacement for the same MP4 and channel in that case.
+- **Upload history** displays the verified video link, requested and actual visibility, and the available YouTube processing status. Select **Check YouTube status** for updated data. Clipzy clears cached YouTube account and video data on disconnect or when it ages out without refresh, while keeping a local duplicate-prevention record. Disconnecting revokes the app authorization. Remove Google permissions independently in your [Google Account](https://security.google.com/settings/security/permissions).
+- When API upload is unavailable, use **Download MP4**, copy the editable metadata, and open the official YouTube Studio from the manual upload section.
+
+Metadata and publishing use no AI service. Uploading uses Google OAuth and YouTube Data API v3 within the project's current allocation. A quota error pauses pending transfers. Clipzy does not enable billing or request quota increases. Google documents a dedicated upload bucket, so consult your project quota page for current limits. Google's November 2026 update removed the blanket private-only rule for unverified projects. Clipzy reports restrictions the API returns. If you know a project must use private visibility, add `"clipzy_private_only": true` at the top level of its local OAuth JSON. [Quota calculator](https://developers.google.com/youtube/data/determine_quota_cost), [YouTube API revision history](https://developers.google.com/youtube/data/revision_history)
+
+YouTube describes square or vertical videos up to three minutes as eligible for Shorts under its current rules. YouTube determines classification, processing and playback availability. Review your rights to the footage and included audio and effects before uploading. [YouTube Shorts eligibility](https://support.google.com/youtube/answer/15424877)
 
 ## Use the command line
 

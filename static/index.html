@@ -44,6 +44,10 @@
           <span class="nav-label">Generated Clips</span>
           <span id="nav-clips-badge" class="nav-badge" hidden>0</span>
         </button>
+        <button type="button" class="nav-item" data-view="youtube" aria-current="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none"/></svg>
+          <span class="nav-label">YouTube Studio</span>
+        </button>
         <button type="button" class="nav-item" data-view="settings" aria-current="false">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.44 1.07H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span class="nav-label">Settings</span>
@@ -714,6 +718,121 @@
         <div id="all-clips-grid" class="gallery-grid"></div>
       </section>
 
+      <section id="view-youtube" aria-labelledby="youtube-heading" hidden>
+        <div class="page-header">
+          <h1 id="youtube-heading">YouTube Studio</h1>
+          <p>Review generated MP4s and prepare them for your YouTube channel.</p>
+        </div>
+        <section class="card studio-account" aria-label="YouTube account">
+          <img id="studio-avatar" alt="" width="48" height="48" referrerpolicy="no-referrer" hidden>
+          <div>
+            <h2 id="studio-channel">YouTube account</h2>
+            <p id="studio-account-status" class="hint" role="status">Checking connection…</p>
+          </div>
+          <form id="studio-connect-form" action="/api/youtube/connect" method="post">
+            <label class="studio-checkline"><input type="checkbox" name="accepted" value="true" required> I agree to the Clipzy Studio privacy policy and YouTube Terms of Service.</label>
+            <button id="studio-connect" class="btn-secondary" type="submit" disabled>Connect YouTube Account</button>
+          </form>
+          <button id="studio-disconnect" class="btn-secondary" type="button" hidden>Disconnect account</button>
+          <button id="studio-check" class="btn-secondary" type="button">Check connection</button>
+          <details class="studio-privacy">
+            <summary>Privacy and terms</summary>
+            <p class="hint">Clipzy Studio uses YouTube API Services. By using the integration, you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>. See the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a> for how Google processes data.</p>
+            <p class="hint">Clipzy stores your Google authorization and resumable upload URLs in macOS Keychain. It keeps generated MP4s, metadata drafts and upload records on this Mac. A temporary browser cookie binds the Google sign-in to this browser. The integration sends video and metadata to Google when you press Upload to YouTube. Clipzy also contacts Google to identify your channel, display its profile image, manage authorization and check upload status.</p>
+            <p class="hint">Disconnect to revoke authorization and clear the connected channel’s locally stored YouTube data. Clipzy keeps your local drafts and duplicate protection. You can also revoke access from your <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener noreferrer">Google Account settings</a>. See the <a href="https://github.com/Akashvishwa29/-CLIPZY/issues" target="_blank" rel="noopener noreferrer">Clipzy project</a> for privacy questions.</p>
+          </details>
+        </section>
+        <p id="studio-message" role="status" class="hint"></p>
+        <div class="studio-layout">
+          <section class="card studio-library">
+            <h2>Ready to upload</h2>
+            <div id="studio-clips" class="studio-list"></div>
+          </section>
+          <section id="studio-review" class="card" hidden>
+            <h2 id="studio-review-title" tabindex="-1">Review video</h2>
+            <div class="studio-review-grid">
+              <div>
+                <video id="studio-video" controls preload="metadata" playsinline></video>
+                <p id="studio-media-info" class="hint"></p>
+                <div class="studio-actions">
+                  <a id="studio-download" class="btn-dl" download>Download MP4</a>
+                  <button id="studio-remove" class="btn-secondary" type="button">Remove Studio copy</button>
+                </div>
+              </div>
+              <form id="studio-form">
+                <p id="studio-destination" class="hint"></p>
+                <label for="studio-language">Metadata language</label>
+                <div class="studio-actions">
+                  <select id="studio-language" name="language">
+                    <option value="en">English</option>
+                    <option value="hi">हिन्दी</option>
+                    <option value="hinglish">Roman Hinglish</option>
+                  </select>
+                  <button id="studio-regenerate" type="button" class="btn-secondary">Regenerate locally</button>
+                </div>
+                <label for="studio-title">Title</label>
+                <input id="studio-title" name="title" type="text" maxlength="100" required>
+                <div id="studio-alternatives" class="studio-actions"></div>
+                <label for="studio-description">Description</label>
+                <textarea id="studio-description" name="description" rows="5" maxlength="5000"></textarea>
+                <label for="studio-hashtags">Hashtags</label>
+                <input id="studio-hashtags" name="hashtags" type="text" placeholder="#Gameplay #Highlights">
+                <label for="studio-tags">Search tags, separated by commas</label>
+                <input id="studio-tags" name="tags" type="text">
+                <label for="studio-category">Video category</label>
+                <select id="studio-category" name="category"></select>
+                <div class="studio-actions">
+                  <button id="studio-save" type="button" class="btn-secondary">Save metadata</button>
+                </div>
+                <label for="studio-visibility">Visibility</label>
+                <select id="studio-visibility">
+                  <option value="private">Private</option>
+                  <option value="unlisted">Unlisted</option>
+                  <option value="public">Public</option>
+                </select>
+                <p id="studio-visibility-note" class="hint" hidden></p>
+                <label for="studio-audience">Audience</label>
+                <select id="studio-audience" required>
+                  <option value="">Choose an audience</option>
+                  <option value="true">Yes, it’s made for kids</option>
+                  <option value="false">No, it’s not made for kids</option>
+                </select>
+                <label for="studio-disclosure">Realistic altered or synthetic content</label>
+                <select id="studio-disclosure" required>
+                  <option value="">Choose a disclosure</option>
+                  <option value="true">Yes, this video contains content that requires disclosure</option>
+                  <option value="false">No, this video does not require disclosure</option>
+                </select>
+                <p class="hint">Upload only footage, music, memes and effects you have the rights to share. Your video must follow the <a href="https://www.youtube.com/howyoutubeworks/policies/community-guidelines/" target="_blank" rel="noopener noreferrer">YouTube Community Guidelines</a>.</p>
+                <label class="studio-checkline"><input id="studio-confirm" type="checkbox" required> I have reviewed this video, its metadata, audience settings, and publishing permissions.</label>
+                <div class="studio-actions">
+                  <button id="studio-upload" type="submit" class="btn-youtube" disabled>Upload to YouTube</button>
+                </div>
+              </form>
+            </div>
+            <details class="studio-manual" open>
+              <summary>Upload manually in YouTube Studio</summary>
+              <p class="hint">Download the MP4 above and copy your current metadata. Choose audience, disclosure and visibility in YouTube Studio.</p>
+              <div class="studio-actions">
+                <button type="button" class="btn-secondary" data-studio-copy="title">Copy title</button>
+                <button type="button" class="btn-secondary" data-studio-copy="description">Copy description</button>
+                <button type="button" class="btn-secondary" data-studio-copy="hashtags">Copy hashtags</button>
+                <button type="button" class="btn-secondary" data-studio-copy="tags">Copy tags</button>
+                <a class="btn-secondary" href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">Open YouTube Studio</a>
+              </div>
+            </details>
+          </section>
+        </div>
+        <section class="card studio-activity" aria-labelledby="studio-queue-title">
+          <h2 id="studio-queue-title">Upload queue</h2>
+          <div id="studio-queue" class="studio-list"></div>
+        </section>
+        <section class="card studio-activity" aria-labelledby="studio-history-title">
+          <h2 id="studio-history-title">Upload history</h2>
+          <div id="studio-history" class="studio-list"></div>
+        </section>
+      </section>
+
       <!-- SETTINGS / ENGINE STATUS VIEW -->
       <section id="view-settings" aria-labelledby="settings-heading" hidden>
         <div class="page-header">
@@ -742,5 +861,6 @@
   <script src="/static/editing.js"></script>
   <script src="/static/app.js"></script>
   <script src="/static/compare.js"></script>
+  <script src="/static/youtube.js"></script>
 </body>
 </html>

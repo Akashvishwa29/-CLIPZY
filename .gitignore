@@ -11,6 +11,7 @@
 *.jks
 credentials.json
 *credentials*.json
+client_secret*.json
 service-account*.json
 secrets.json
 secrets.local.*

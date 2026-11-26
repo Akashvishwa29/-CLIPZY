@@ -48,6 +48,14 @@ Clearly distinguish calibration vs held-out evaluation sets, never mutate held-o
 - Default to Local Only. An enabled editing switch alone cannot grant cloud access. Keep job diagnostics private and retain the seven preset values as duration-scaled ceilings.
 - Preserve Compare source timing and evidence. Only expose editing controls with a tested renderer path. Report separately on controlled fixtures, real footage, and external providers.
 
+## YouTube Studio publishing
+
+- Keep publishing separate from generation. Create Clips and Compare may retain an MP4 and prepare a deterministic local metadata draft. Google media transfer requires a fresh review tied to the file, metadata, destination, explicit audience and disclosure, visibility, and a user-initiated upload.
+- Use official Google Desktop OAuth with a loopback callback, PKCE, browser-bound state, and narrowly scoped YouTube permissions. Store OAuth tokens and resumable session URLs in macOS Keychain. Keep local credentials, drafts, media, and history out of Git.
+- Use official YouTube resumable uploads and provider-acknowledged byte progress. Resume the existing session and verify the returned ID and channel before reporting success. When completion is ambiguous, block replacement uploads of the same bytes to the same channel. Keep upload verification, processing, and visibility distinct.
+- Default to Private. Respect channel or project restrictions and current API quotas. Keep the local MP4 and manual metadata-copy fallback available. Never enable billing or invoke Gemini, OpenAI, or any paid service for publishing or its metadata.
+- Keep developer transport mocks test-only. Real account authorization and uploads require user action. Verify generated MP4 playback, both generation workflows, and existing Advanced AI Editing after integration changes.
+
 ## 5. GitHub Synchronization (Codex and Antigravity)
 
 - This workflow applies after every completed feature, bug fix, or other project update. Both agents must use it before reporting completion. Open this repository as the workspace so these rules are loaded.

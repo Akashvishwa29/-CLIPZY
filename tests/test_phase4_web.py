@@ -20,7 +20,7 @@ def test_phase4_web_ui_and_local_workflow():
     web._TEST_CONFIG["output_dir_override"] = out_dir
     web._TEST_CONFIG["work_dir_override"] = work_dir
 
-    client = TestClient(web.app)
+    client = TestClient(web.app, base_url="http://127.0.0.1:8765")
 
     # 1. Serve upgraded UI HTML & system status
     r_home = client.get("/")
@@ -60,6 +60,13 @@ def test_phase4_web_ui_and_local_workflow():
     assert r_dl.headers["content-type"].startswith("video/mp4")
     assert len(r_dl.content) > 50_000
 
+    studio_clip = f"/api/youtube/clips/{clip0['youtube_review_id']}"
+    draft = client.get(studio_clip).json()
+    assert draft["kind"] == "Create Clips"
+    assert draft["resolution"] == clip0["resolution"]
+    assert draft["metadata"]["title"]
+    assert client.get(studio_clip + "/video", headers={"Range": "bytes=0-31"}).status_code == 206
+
     # 5. Path traversal guard
     assert client.get("/api/clips/../secret.mp4").status_code in (400, 404)
 
@@ -67,3 +74,4 @@ def test_phase4_web_ui_and_local_workflow():
     r_clr = client.post("/api/clear")
     assert r_clr.status_code == 200
     assert client.get("/api/status").json()["clips"] == []
+    assert client.get(studio_clip + "/video?download=true").content == r_dl.content

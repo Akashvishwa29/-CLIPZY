@@ -98,3 +98,10 @@ cd /Users/av/Codes/Cliper
 - Phase 4 dashboard integration is complete. Both pages reuse their existing settings with independent gray Off and purple On buttons. Browser checks verified the buttons, preset isolation and side-by-side sidebar logo/toggle spacing. The upgraded instance was launched at `http://127.0.0.1:8766` while the earlier 8765 instance was retained. The latest focused render and route tests passed. See TEST_REPORT.md for the evidence and outstanding limits.
 - Follow-up UI placement verified live on Compare. The effective settings summary is the final settings row, below the Advanced AI Editing panel and directly before Generate, with the editor in either state.
 - Final verification passed. The full regression run passed 37 tests, the final silent-source smoke test passed separately, and the live browser confirmed the final Compare layout. The recovery snapshot and verification samples are under `.work/`.
+
+## YouTube Studio
+
+- Phase 1 implemented desktop OAuth with PKCE, browser-bound state, channel identification, Keychain storage, refresh and revocation. The pre-change and phase checkpoints are in `.work/recovery/`.
+- Phase 2 wired retained MP4 drafts, local English/Hindi/Roman Hinglish templates, editing and regeneration into the shared Create Clips, Compare and Generated Clips gallery cards.
+- Phase 3 implemented a server-bound upload confirmation, Google resumable transfer, acknowledged-byte progress, pause/resume, quota and visibility handling, and file/channel duplicate protection.
+- Phase 4 completed Studio queue/history, the manual download and metadata-copy fallback, local copy removal, account controls, and setup documentation. The local dashboard was launched and checked with a controlled Create Clips MP4.
