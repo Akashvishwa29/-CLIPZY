@@ -47,3 +47,11 @@ Clearly distinguish calibration vs held-out evaluation sets, never mutate held-o
 - Keep the master switch independent and off by default on Create Clips and Compare. Standard jobs must skip the advanced pipeline.
 - Default to Local Only. An enabled editing switch alone cannot grant cloud access. Keep job diagnostics private and retain the seven preset values as duration-scaled ceilings.
 - Preserve Compare source timing and evidence. Only expose editing controls with a tested renderer path. Report separately on controlled fixtures, real footage, and external providers.
+
+## 5. GitHub Synchronization (Codex and Antigravity)
+
+- This workflow applies after every completed feature, bug fix, or other project update. Both agents must use it before reporting completion. Open this repository as the workspace so these rules are loaded.
+- Use `main` and the existing `origin` at `https://github.com/Akashvishwa29/-CLIPZY.git`. Preserve local and remote history. Never force push, rewrite published commits, discard work, or silently resolve conflicts.
+- Review the status and full diff, including new files. Keep each commit scoped to the completed update. If unrelated work is present, preserve it and isolate the completed update before syncing. Run any applicable phase checks, regressions, or focused verification that the regular suite does not cover.
+- Run `./scripts/sync-github.py -m "Describe the completed change"`. It checks the remote and staged diff, rejects ignored files, scans for secrets with Gitleaks, and runs the full pytest suite before committing or pushing. Keep provider keys, credentials, `.env` files, dependencies, models, generated media, caches, and temporary work out of Git. Never bypass a failed check.
+- Report the tests, sync outcome, and verified GitHub commit. If authentication, conflicts, or a failed check prevent synchronization, report the exact blocker and preserve the local work. After fixing a blocker, retry with the script. If a commit already exists and the checkout is clean, retry without `-m`.

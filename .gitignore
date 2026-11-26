@@ -93,3 +93,16 @@ htmlcov/
 *.m4v
 *.mpeg
 *.mpg
+
+# Additional local tooling, model and media outputs
+.pyenv/
+.ipynb_checkpoints/
+.huggingface/
+*.h5
+*.hdf5
+*.keras
+*.tensors
+*.flv
+*.wmv
+*.m2ts
+*.ogv

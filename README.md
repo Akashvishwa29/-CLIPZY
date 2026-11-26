@@ -60,3 +60,13 @@ Local processing works without API keys. For optional Hybrid AI requests, config
 ## Tests
 
 Run `python -m pytest tests` from the activated virtual environment. The [test report](TEST_REPORT.md) records controlled render and matching results and identifies the real-footage and live-provider scenarios still awaiting validation.
+
+## Sync changes to GitHub
+
+Codex and Antigravity follow the shared workflow in [AGENTS.md](AGENTS.md) after completed updates. For manual changes, review `git status` and the diff, including any new files. Install the project dependencies and Gitleaks (`brew install gitleaks`), and authenticate Git with write access to this repository. Then run:
+
+```bash
+./scripts/sync-github.py -m "Describe your completed update"
+```
+
+The script stages the reviewed update, scans for secrets, runs the full test suite, and verifies that GitHub `main` matches the pushed commit. A clean checkout that is only behind is fast-forwarded. Divergence or a mix of staged and unstaged changes stops the workflow for review. If tests or a scan fail, review `git status`; the staged update is kept for repair. When a local commit is already ready to retry, run `./scripts/sync-github.py`.
