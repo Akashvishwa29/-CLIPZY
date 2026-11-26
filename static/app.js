@@ -101,7 +101,6 @@ const ovRecentEl = document.getElementById("ov-recent");
 
 const engineDot = document.getElementById("engine-dot");
 const engineText = document.getElementById("engine-text");
-const engineMeta = document.getElementById("engine-meta");
 const sysTableBody = document.getElementById("sys-table-body");
 const memeProvidersTable = document.getElementById("meme-providers-table");
 const memeAttributionsList = document.getElementById("meme-attributions-list");
@@ -856,7 +855,6 @@ async function loadSystemInfo() {
   try {
     const res = await fetch("/api/system");
     const sys = await res.json();
-    engineMeta.textContent = `${sys.arch} · ${sys.ram_gb} GB · ${sys.encoder}`;
 
     const rows = [
       ["Operating System", sys.os],
@@ -880,7 +878,6 @@ async function loadSystemInfo() {
       sysTableBody.append(tr);
     }
   } catch (_) {
-    engineMeta.textContent = "Apple Silicon · Local";
   }
 }
 

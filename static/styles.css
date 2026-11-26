@@ -213,17 +213,9 @@ summary:focus-visible {
 .status-dot.busy { background: var(--purple); }
 .status-dot.err { background: var(--error); }
 
-.engine-meta {
-  margin-top: 0.3rem;
-  color: var(--text-secondary);
-  font-size: 0.76rem;
-  word-break: break-word;
-}
-
 .app-shell.sidebar-collapsed .brand-text,
 .app-shell.sidebar-collapsed .nav-label,
 .app-shell.sidebar-collapsed .nav-badge,
-.app-shell.sidebar-collapsed .engine-meta,
 .app-shell.sidebar-collapsed .engine-label {
   display: none;
 }
