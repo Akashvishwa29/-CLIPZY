@@ -1,0 +1,100 @@
+# AI Viral Clipper — Build Progress & Session Recovery
+
+## Current Status
+- **Current Phase:** ALL COMPARE PHASES COMPLETE (Phases 0–7 Implemented & Verified)
+- **Workspace:** `/Users/av/Codes/Cliper`
+- **Virtual Environment:** `/Users/av/Codes/Cliper/.venv` (Python 3.11.18, ARM64)
+- **Web Interface:** `http://127.0.0.1:8765`
+- **Tracking Docs:** [AGENTS.md](file:///Users/av/Codes/Cliper/AGENTS.md), [IMPLEMENTATION_PLAN.md](file:///Users/av/Codes/Cliper/IMPLEMENTATION_PLAN.md), [TEST_REPORT.md](file:///Users/av/Codes/Cliper/TEST_REPORT.md)
+
+## Compare Engine Rollout Progress
+- [x] **Phase 0 — Read-Only Project Audit:** Hardware (`Apple Silicon arm64`, 16 GB RAM, FFmpeg 9.0.2 `h264_videotoolbox`, `mlx-whisper`), codebase reusability audit, Create Clips baseline (`3 passed in 4.49s`), created `AGENTS.md`, `IMPLEMENTATION_PLAN.md`, `TEST_REPORT.md`.
+- [x] **Phase 1 — Basic Comparison Renderer (`Top and Bottom`):** Built [clipper/compare_render.py](file:///Users/av/Codes/Cliper/clipper/compare_render.py), verified `1080x1920` and `720x1280` H.264/AAC 30fps MP4s, mixed resolutions/FPS, missing-audio auto-selection, permanent game labels, captions, and frame layout via `ffprobe` + OpenCV (`3 passed in 14.01s`).
+- [x] **Phase 2 — Dual Video Analysis, Semantic Matching & Event Sync:** Built [clipper/compare_analyze.py](file:///Users/av/Codes/Cliper/clipper/compare_analyze.py), [clipper/compare_match.py](file:///Users/av/Codes/Cliper/clipper/compare_match.py), and [clipper/compare_pipeline.py](file:///Users/av/Codes/Cliper/clipper/compare_pipeline.py). Held-out synthetic evaluation achieved 100% comparable accept (5/5), 100% unrelated reject (4/4), precision=1.00, recall=1.00, max abrupt anchor sync error `0.008s` (`<= 0.5s` target), and rendered 2 synchronized MP4s (`3 passed in 40.19s`).
+- [x] **Phase 3 — Dedicated Compare Dashboard (`/compare`):** Built dedicated `/compare` SPA route, independent `/api/compare/*` endpoints, side-by-side Video A & Video B cards with real metadata probing & local preview, single-source-of-truth quantity/duration + summary, and `All Clips` / `Viral Clips` / `Comparison Clips` gallery filters.
+- [x] **Phase 4 — Evidence-Based Gemini Integration & Hinglish/Local Captions:** Built [clipper/compare_ai.py](file:///Users/av/Codes/Cliper/clipper/compare_ai.py) with runtime model verification, structured observable-difference schema, quota/keyless neutral factual fallback, and Hinglish/Hindi/English captions (`7 passed in 17.22s`).
+- [x] **Phase 5 — Additional Layouts, Memes, Smart Zooms/Effects & Audio Management:** Validated `before_after`, `side_by_side`, `smart_auto`, `top_bottom`, smooth zooms, anchor callout pill, `low`-default deduplicated memes, SFX + `alimiter` mixing, and `switch` audio mode (`4 passed in 29.07s`).
+- [x] **Phase 6 — M2 Memory Optimization & Error Recovery:** Added free-disk guard (`>= 0.5 GB`), deterministic job caching, per-clip checkpoint recovery (`_is_valid_compare_mp4`), bounded 2-attempt CPU fallback retry, caption PNG cleanup, and FFprobe `"Validating output"` stage (`clipper/compare_pipeline.py`).
+- [x] **Phase 7 — Complete End-to-End Validation & Final Launch:** Validated full matrix (`1x40s`, `3x30s`, `2x48s`, `Auto x Auto`, insufficient footage, missing audio, checkpoint recovery, Create Clips regression, and live `/compare` dashboard on `http://127.0.0.1:8765/compare`).
+
+## Completed Phases & Verified Features
+- **Phase 0 — Audit and Setup**
+  - Audited MacBook Air M2 (macOS 27.2.1, arm64, 16 GB RAM, Homebrew Python 3.11.18, FFmpeg 9.0.2).
+  - Verified `h264_videotoolbox` hardware encoding (with `libx264` CPU fallback) and detected missing `libass`/`drawtext` in Homebrew FFmpeg 9.0.2, selecting Pillow RGBA PNG + FFmpeg `overlay` for captions.
+  - Audited `references/liveclip` (MIT License) and `references/viral-clipper-by-mrbitblox` (no license file; used strictly as architectural reference, zero code copied).
+- **Phase 1 — Basic Working MP4 Generator**
+  - Local ingestion (`clipper/ingest.py`), audio extraction & chunked transcription (`clipper/transcribe.py` using `mlx-whisper` primary + `faster-whisper` CPU INT8 fallback), multimodal highlight detection (`clipper/analyze.py`), 30–50s sentence-snapped clip selection (`clipper/clips.py`), and vertical MP4 export (`clipper/render.py`).
+- **Phase 2 — Captions and Framing**
+  - Word-highlighted & phrase-fallback RGBA caption overlays supporting English, Hindi Devanagari (`Kohinoor.ttc`), and Roman Hinglish (`clipper/captions.py`).
+  - Stationary facecam detection (`split_cam`), `single_speaker` crop, and `blurred_fit` full-gameplay preservation (`clipper/framing.py`).
+- **Phase 3 — Memes, Zooms, Sound Effects, and EDL**
+  - Event-synchronized smooth zoom expressions (`scale=...:eval=frame,crop=...`), 5 original reaction meme PNGs (`assets/memes/`), 6 original synthesized SFX WAVs (`assets/sfx/`), speech-ducked audio mixing with `alimiter` & `loudnorm`, and validated internal `edl.json` (`clipper/edl.py`, `clipper/effects.py`, `clipper/assets_gen.py`).
+- **Phase 4 — Lightweight Local Web Interface**
+  - FastAPI backend bound strictly to `127.0.0.1` (`clipper/web.py`) + accessible vanilla HTML/CSS/JS UI (`static/index.html`) with YouTube URL input, local file browse/upload, real progress status, error alerts, and macOS Finder `Open Output Folder`.
+- **Phase 5 — YouTube Replay & Optional Gemini**
+  - Validated `yt-dlp` YouTube replay ingestion with live-stream guard and clear local-video fallback error messages (`clipper/ingest.py`).
+  - Optional `google-genai` runtime model verification, response caching, and quota/keyless local fallback (`clipper/gemini_assist.py`).
+- **Phase 6 — Optimization, Recovery, Launchers**
+  - Interrupted-job recovery (skips valid already-rendered MP4+EDL clips), intermediate PNG cleanup, `--low-resource` 720x1280 mode, `install_mac.sh`, `run_mac.sh`, `Start AI Viral Clipper.command`, and `README.md`.
+- **Phase 7 — Ephemeral Browser Downloads, Full-Width Dashboard & Custom Controls**
+  - Ephemeral session storage (`_SESSION_ROOT`) serving generated MP4s directly over `http://127.0.0.1:8765/api/clips/...` and auto-cleaning on exit/clear.
+  - Full-width collapsible sidebar dashboard (`Overview`, `Create Clips`, `Generated Clips`, `Settings`), YouTube URL & drag/drop Upload tabs, backend-enforced clip quantity (1/3/5/10/15/Auto/Custom 1–30) and duration (15s/30s/40s/50s/60s/Auto/Custom 15–90s) controls, 4 caption styles (`gaming`, `bold`, `karaoke`, `minimal`), and 5 editing styles (`auto`, `funny`, `gaming`, `cinematic`, `clean`).
+- **Phase 8 — Multi-Source Context-Aware Meme Engine**
+  - Independent providers (`VlipsyProvider`, `GiphyProvider`, `KapwingReferenceProvider` original local templates, `LocalMemeProvider`) with strict license checks, API key masking, and offline fallback (`clipper/meme_providers.py`, `clipper/assets_gen.py`).
+  - Context analyzer generating English/Hinglish queries from transcripts, gameplay cues, optional OpenCV facecam expression detection, and optional Gemini multimodal expansion (`clipper/meme_context.py`).
+  - Usage history deduplication (`.work/meme_history.json`) and multi-factor ranking (`clipper/meme_history.py`, `clipper/meme_ranker.py`).
+  - Multi-format MP4 rendering (`overlay` PNG, animated `gif`, `pip` video, `cutaway` full-screen splice with `apply_cutaway_timeline_shifts`, and subtle camera `ShakeEvent`) wired cleanly into `clipper/pipeline.py`, `clipper/render.py`, `clipper/web.py` (`/api/memes/status`, `meme_*` controls), and the web UI.
+- **Phase 9 — Clip Quantity & Duration Single-Source-of-Truth Fix + Generation Summary**
+  - Fixed CSS `[hidden] { display: none !important; }` cascade bug where `.custom-inline { display: flex }` kept custom inputs visible simultaneously with presets.
+  - Hid and disabled inactive custom count (`1–30`) and duration (`15–90s`) inputs whenever a preset or `Auto` is selected; wired single-source-of-truth `resolveGenerationSettings()` + live `#generation-summary-text` indicator and backend `effective_settings` validation + wide `window_pad` for 60–90s YouTube clips.
+
+## Actual Test Results (`pytest tests/ -v`)
+- **21 passed in 219.98s** (JS check `node --check static/app.js` + all unit, render, FFprobe, and Web API tests passing):
+  - `tests/test_phase0_env.py::test_environment_probe` PASSED
+  - `tests/test_phase1_basic.py::test_phase1_basic_mp4_generation` PASSED
+  - `tests/test_phase2_captions_framing.py::test_hinglish_and_multilingual_caption_pngs` PASSED
+  - `tests/test_phase2_captions_framing.py::test_split_cam_and_blurred_fit_rendering` PASSED
+  - `tests/test_phase2_captions_framing.py::test_phase2_burned_in_captions_end_to_end` PASSED
+  - `tests/test_phase3_effects_edl.py::test_assets_and_edl_validation` PASSED
+  - `tests/test_phase3_effects_edl.py::test_independent_zoom_meme_and_sfx` PASSED
+  - `tests/test_phase3_effects_edl.py::test_phase3_complete_edited_mp4_end_to_end` PASSED
+  - `tests/test_phase4_web.py::test_phase4_web_ui_and_local_workflow` PASSED
+  - `tests/test_phase5_youtube_gemini.py::test_youtube_url_validation_and_live_guard` PASSED
+  - `tests/test_phase5_youtube_gemini.py::test_youtube_retrieval_failure_reports_actual_error` PASSED
+  - `tests/test_phase5_youtube_gemini.py::test_gemini_unconfigured_and_quota_fallback` PASSED
+  - `tests/test_phase5_youtube_gemini.py::test_invalid_input_and_cpu_encoder_fallback` PASSED
+  - `tests/test_phase6_recovery_1080p.py::test_phase6_1080p_and_interrupted_recovery` PASSED
+  - `tests/test_phase7_ui_and_controls.py::test_tests_1_to_4_quantity_and_duration_controls` PASSED
+  - `tests/test_phase8_meme_engine.py::test_context_understanding_and_hinglish_queries` PASSED
+  - `tests/test_phase8_meme_engine.py::test_meme_diversity_and_history_deduplication` PASSED
+  - `tests/test_phase8_meme_engine.py::test_provider_status_masking_and_fallback` PASSED
+  - `tests/test_phase8_meme_engine.py::test_render_cutaway_gif_pip_and_caption_shift` PASSED
+  - `tests/test_phase8_meme_engine.py::test_web_meme_endpoints_and_generation` PASSED
+  - `tests/test_phase9_quantity_duration_fix.py::test_mandatory_quantity_and_duration_combinations` PASSED
+
+## Generated Test Video Paths (Synthetic Technical Tests)
+- Source synthetic video: `/Users/av/Codes/Cliper/tests/output/synthetic_gameplay.mp4`
+- Phase 1 (720x1280): `/Users/av/Codes/Cliper/tests/output/phase1_clips/clip_01.mp4`, `clip_02.mp4`
+- Phase 2 (captions): `/Users/av/Codes/Cliper/tests/output/phase2_clips/clip_01.mp4`, `clip_02.mp4`
+- Phase 3 (full effects): `/Users/av/Codes/Cliper/tests/output/phase3_clips/clip_01.mp4`, `clip_02.mp4`
+- Phase 4 (web UI): `/Users/av/Codes/Cliper/tests/output/phase4_clips/clip_01.mp4`, `clip_02.mp4`
+- Phase 6 (1080x1920): `/Users/av/Codes/Cliper/tests/output/phase6_1080p_clips/clip_01.mp4`, `clip_02.mp4`
+- User-generated clips destination: `~/Movies/AI_Viral_Clips/Project_NNN/` (kept completely clean of test outputs)
+
+## Launch Commands
+```bash
+cd /Users/av/Codes/Cliper
+./run_mac.sh
+# or double-click: "Start AI Viral Clipper.command"
+```
+
+## Optional Advanced AI Editing upgrade
+
+- Phase 0 complete. Existing entry points, renderers, frontend controls, local providers and test fixtures were audited. The source checkpoint is `.work/recovery/advanced-pre-upgrade.tar.gz`. Create Clips baseline passed (2 tests), and the Compare renderer, matching, and web workflows passed in the ongoing full baseline suite.
+- Phase 1 starts from the verified standard workflows.
+- Phase 1 complete. Both existing forms send an independent, default-off backend flag. Job-scoped Local Only blocks Gemini and external meme credentials. Internal job records remain in the active session work directory.
+- Phase 2 complete. Advanced renders now support timed caption animation, wrapped multilingual captions, more conservative reframing, and optional audio cleanup. Recovered baseline stability by reading RAM through sysconf, using an installed CPU Whisper model when the preferred model is unavailable, and staging uploads outside directories reset at job start.
+- Phase 3 complete. Seven backend presets now limit contextual effects. Advanced Create uses existing motion, audio, speech and facecam evidence. Compare uses stricter caps, conservative defaults and the same semantic matcher.
+- Phase 4 dashboard integration is complete. Both pages reuse their existing settings with independent gray Off and purple On buttons. Browser checks verified the buttons, preset isolation and side-by-side sidebar logo/toggle spacing. The upgraded instance was launched at `http://127.0.0.1:8766` while the earlier 8765 instance was retained. The latest focused render and route tests passed. See TEST_REPORT.md for the evidence and outstanding limits.
+- Follow-up UI placement verified live on Compare. The effective settings summary is the final settings row, below the Advanced AI Editing panel and directly before Generate, with the editor in either state.
+- Final verification passed. The full regression run passed 37 tests, the final silent-source smoke test passed separately, and the live browser confirmed the final Compare layout. The recovery snapshot and verification samples are under `.work/`.

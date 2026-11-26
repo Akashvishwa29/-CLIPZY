@@ -1,0 +1,82 @@
+# TEST_REPORT.md — Verification & Regression Ledger
+
+Status definitions:
+- **VERIFIED:** Passed automated tests and objective output inspection (`ffprobe`, frames, HTTP responses) after latest edits.
+- **PARTIALLY VERIFIED:** Technically verified on synthetic test data or local fallback; external API or real two-game footage remains unconfigured/untested.
+- **UNVERIFIED:** Not yet implemented or tested.
+- **BLOCKED:** Cannot run due to missing credentials, permissions, or unavailable resources.
+
+## Phase 0 Baseline Audit (Create Clips + System)
+- **System Environment (`python -m clipper.cli --probe`):** `VERIFIED`
+  - macOS 27.2.1 (`arm64`), 16.0 GB RAM, 42.91 GB free disk, Python 3.11.18 (`.venv`), Node `v24.14.1`, FFmpeg `9.0.2` (`h264_videotoolbox` + `libx264`, no `libass`/`drawtext`), `mlx-whisper 0.4.3`, `faster-whisper 1.2.1`, `opencv-python-headless 4.14.0.94`, `torch 2.15.0`, `yt-dlp 2026.11.23`, `google-genai 3.6.1`.
+- **Optional External API Keys:** `BLOCKED / NOT CONFIGURED` (Non-fatal — local fallbacks active)
+  - `GEMINI_API_KEY`: unset, `VLIPSY_API_KEY`: unset, `GIPHY_API_KEY`: unset, `.env`: absent.
+- **Existing Create Clips Baseline (`pytest tests/test_phase0_env.py tests/test_phase1_basic.py tests/test_phase4_web.py -v`):** `VERIFIED`
+  - `3 passed in 4.49s` (plus live server running at `http://127.0.0.1:8765`, prior full Create Clips suite `21 passed in 219.98s`).
+- **Authorized Real GTA V & GTA VI Gameplay Footage:** `UNAVAILABLE LOCALLY`
+  - No local GTA V or GTA VI MP4 files exist in workspace yet; Phase 1–2 technical development will generate original controlled synthetic gameplay test fixtures while clearly marking real two-game matching accuracy as `PARTIALLY VERIFIED` until tested on real gameplay videos.
+
+## Compare Feature Matrix
+- Compare Renderer (`top_bottom`, 1080p/720p, mixed sources, missing audio, labels/captions): `VERIFIED` (`tests/test_compare_phase1_render.py`, `ffprobe` + decode + OpenCV frame checks, `3 passed in 14.01s` incl. Create Clips `test_phase1_basic.py` & `test_phase4_web.py`)
+- Dual Video Analysis & Semantic Matching: `PARTIALLY VERIFIED`
+  - **Technical & Controlled Evaluation (`tests/test_compare_phase2_matching.py`):** `VERIFIED` — `3 passed in 40.19s` (with `test_phase1_basic.py` & `test_phase4_web.py`). Held-out synthetic evaluation set (`5` non-identical-timestamp comparable pairs + `4` unrelated pairs, labeled by AI agent on controlled synthetic videos): `accept=100.00% (5/5)`, `reject=100.00% (4/4)`, `precision=1.00`, `recall=1.00`, `max_abrupt_sync_err=0.008s` (`<= 0.50s`), `sync_delta_sec <= 0.05`, zero-match rejection verified, end-to-end 2-clip 25s comparison MP4 export verified via `ffprobe`.
+  - **Real Two-Game Gameplay Footage Matching:** `UNVERIFIED` — real GTA V / GTA VI video files were not locally provided; real-world visual/object diversity remains to be validated when user tests real links/uploads.
+- Dedicated Compare Dashboard (`/compare` & `/api/compare/*`): `VERIFIED` (`tests/test_compare_phase3_web.py`, JS syntax checks, `/compare` SPA route, real metadata `/api/compare/probe`, invalid layout rejection, isolated `/api/compare/generate` MP4 export + download, Create Clips isolation verified)
+- Multimodal Gemini Differences & Local Caption Fallback: `PARTIALLY VERIFIED`
+  - **Neutral Fallback, Multilingual Captions (Hinglish/Hindi/English) & Mocked Gemini Quota Guard (`tests/test_compare_phase4_ai.py`):** `VERIFIED`
+  - **Live Gemini Multimodal Execution:** `BLOCKED / NOT CONFIGURED` (`GEMINI_API_KEY` not set; safe keyless fallback active).
+- Layouts, Memes, Zooms, Transitions, Smart Audio: `VERIFIED` (`tests/test_compare_phase5_layouts_effects.py` — `before_after`, `side_by_side`, `smart_auto`, `top_bottom`, callout pill, zoom, low-intensity memes, SFX, `switch` audio mode, OpenCV pane color checks & FFprobe validation)
+- Apple Silicon M2 Optimization & Recovery (`tests/test_compare_phase6_7_e2e.py`): `VERIFIED` (chunked proxy analysis, `<3s` checkpoint recovery, missing audio fallback, PNG cleanup, bounded retry)
+- End-to-End Matrix (1x40s, 3x30s, 2x48s, Auto x Auto, Insufficient Footage, Missing Audio) & Create Clips Regressions (`tests/test_compare_phase6_7_e2e.py`, `tests/test_phase0..9`): `VERIFIED` (synthetic controlled sources + FFprobe duration/codec validation)
+- Real Two-Game Gameplay / Live YouTube End-to-End Comparison: `PARTIALLY VERIFIED` (`UNAVAILABLE LOCALLY` — offline/live YouTube compare downloads & real GTA V vs GTA VI footage accuracy remain to be tested when user supplies two live links or local recordings; synthetic mixed-input + pipeline verification passed)
+- Live Browser DOM Automation (Chrome DevTools): `BLOCKED / NOT CONFIGURED` (`DevToolsActivePort` not active in Chrome; live server `/`, `/compare`, `/api/compare/status`, `/api/status` verified via HTTP 200 checks + JS syntax checks)
+
+## Advanced AI Editing upgrade — Phase 0
+
+- VERIFIED — Create Clips local pipeline and web workflow with Gemini and OpenAI keys empty and Hugging Face offline (2 passed in 19.40s). FFprobe confirmed 720×1280 H.264/AAC at 30 FPS and 40.000 seconds for the representative Create Clips export.
+- PARTIALLY VERIFIED — Compare local renderer, synthetic matching and local web generation passed before source changes. Current full-suite result is recorded separately when available.
+- BLOCKED — No authorized real gameplay fixtures were found. Existing gameplay files are controlled synthetic fixtures.
+
+## Advanced AI Editing upgrade — Phase 1
+
+- VERIFIED — Create Clips pipeline, Create Clips web workflow and Compare web workflow pass after routing changes (3 passed in 16.54s). Regression tests exercised actual FFmpeg export and playback endpoints.
+- VERIFIED — All three frontend scripts passed Node syntax checks. The two toggles are independently keyed to their forms.
+
+## Advanced AI Editing upgrade — Phase 2
+
+- Baseline full-suite diagnostic before source changes yielded 26 passed and four failures. The restricted sysctl returned 8 GB fallback despite 16 GB physical memory. One long-job timeout cascaded into two HTTP 409 failures. Rerunning the timed-out workflow plus its two dependents passed all three. After the RAM and cached CPU model fixes, the 1080p recovery and both web regressions passed (3 tests in 40.93s).
+- PARTIALLY VERIFIED — All four local editing workflows and supplied-time caption rendering passed with controlled footage (6 tests in 35.94s). Caption tests detect rendered frames for pop, bounce, fade and unanimated English/Hindi within 150 ms. Mixed Hindi/English transliteration examples passed independently of rendering. Full Hindi/Hinglish speech accuracy and real facecam tracking are unverified.
+- PARTIALLY VERIFIED — Advanced sample exports are in `.work/advanced-verification/phase-2/` (720×1280 H.264 AAC, 30 FPS, 20.000 s, full decode passed). Create audio measured -13.68 LUFS and -1.34 dBTP. Compare audio measured -15.49 LUFS and -1.48 dBTP on an unusually dynamic controlled sample. Frames were inspected for gameplay preservation and comparison caption placement.
+
+## Advanced AI Editing upgrade — Phase 3
+
+- PARTIALLY VERIFIED — Advanced workflow and standard renderer regressions passed (11 tests in 61.49s). A separate all-preset run passed (7 actual 32s decoded MP4s in 36.74s). Smart Auto selected a zoom and SFX for a controlled impact. Minimal Editing applied zero budgeted effects. Advanced Compare keeps default zoom off and caps optional zooms at 1.05×.
+
+## Advanced AI Editing upgrade — Phase 4
+
+| Status | Feature | Evidence |
+|---|---|---|
+| VERIFIED | Independent editing switches and preset state | Live browser verified both forms initialize Off, controls expand in On mode, and editing states and preset choices stay independent. The right-aligned state button was checked in gray Off and purple On. |
+| VERIFIED | Collapsed sidebar toggle | Live browser at the reported desktop viewport measured a 7 px gap between the logo and toggle. The logo was also clear in expanded mode. |
+| VERIFIED | Local Only and standard routing | Four real local technical renders. Diagnostics record zero cloud AI calls in Local Only and zero advanced stages in both standard jobs. A dummy Gemini key was present in the workflow tests to exercise the job gate. |
+| PARTIALLY VERIFIED | Codec, duration, caption timing and sync | Four 20.000 s outputs at 720×1280 with H.264, AAC and 30 FPS. Each decoded successfully. English/Hindi supplied-caption onsets passed within 150 ms. The controlled selected destruction event appeared in both rendered panes at 9.000 s, with 0.000 s measured delta. The general Auto ranking can select a different match. Before and After presents evidence sequentially. |
+| PARTIALLY VERIFIED | Audio | Advanced Create measured -13.66 LUFS and -1.72 dBTP. The concentrated impact Compare fixture measured -16.12 LUFS and -1.69 dBTP. Another controlled Compare fixture measured -14.30 LUFS and -1.62 dBTP. The impact fixture missed the loudness band while passing peak safety. Silent AAC and the optional cleanup and exposure filters passed direct FFmpeg generation and decode. |
+| PARTIALLY VERIFIED | Framing, automatic pacing, contextual effects and presets | Seven synthetic 32 s MP4s fully decoded. Representative opening, caption and impact frames were inspected across presets. Controlled impact triggered contextual zoom/SFX; memes appeared only in compatible presets. Real behavior on varying facecams, HUDs and gameplay pacing remains unverified. |
+| UNVERIFIED | Real Hindi/Hinglish transcription, real-world transliteration, Hybrid provider quality | Script conversion passed independent supplied-text tests. No production provider request was made. YouTube input retains its existing internet dependency. |
+| UNVERIFIED | External assets and time-remapping effects | No external asset fetching or live YouTube download was exercised. Pause removal, freeze frames, speed ramps and scene-aware slow motion are not implemented or exposed. |
+| BLOCKED | Real GTA V/GTA VI gameplay validation | No authorized real gameplay clips were available. The technical fixtures are synthetic and do not establish professional quality or real-game matching accuracy. |
+
+Latest targeted runs: 10 tests passed in 83.45s for the advanced workflows, all seven preset exports, caption timing, and existing Create/Compare regressions. The silent source and optional cleanup test passed in 2.43s. All JavaScript entry points passed syntax checks. Intermediate full run had 35 passes and two failed pixel-sync assertions that measured an unselected event. The test now selects the expected event through the public comparison category setting; both corrected cases passed independently and within the latest focused run.
+
+- Four workflow samples: `.work/advanced-verification/workflows/`
+- Seven preset samples and visual contact sheet: `.work/advanced-verification/presets/`
+- Recovery snapshots: `.work/recovery/advanced-pre-upgrade.tar.gz` and `.work/recovery/advanced-phase-1.tar.gz` through `.work/recovery/advanced-phase-4.tar.gz`
+- Main changes: `clipper/advanced_editing.py`, `clipper/editing_job.py`, `clipper/pipeline.py`, `clipper/compare_pipeline.py`, `clipper/render.py`, `clipper/compare_render.py`, `clipper/captions.py`, `clipper/framing.py`, `clipper/transcribe.py`, `clipper/effects.py`, `clipper/meme_context.py`, `clipper/meme_ranker.py`, `clipper/web.py`, `static/editing.js`, `static/index.html`, and `static/styles.css`.
+
+Public capability references reviewed for captions, visual effects, audio controls and reaction formats. [Clideo](https://clideo.com/video-editor), [VEED](https://www.veed.io/tools/video-editor), [invideo](https://invideo.io/make/online-video-editor/), [Vlipsy](https://vlipsy.com/), [GIPHY](https://giphy.com/explore/meme-clips), [Kapwing](https://www.kapwing.com/templates/memes/video).
+
+- VERIFIED — Live Compare browser check after the layout follow-up. The effective settings summary was the immediate sibling after Advanced AI Editing and the immediate sibling before Generate with Advanced Editing Off and On. The rendered vertical gap was 20 px in both states.
+- VERIFIED — The final backend instance was reloaded on 127.0.0.1:8766 after checking for running jobs and undownloaded outputs. The Compare page served the final assets after reload.
+- PARTIALLY VERIFIED — Advanced transition support is a conservative opening fade and motion graphics are a timed accent. Source-dialogue EQ, compression, gain ducking and fades are available. Dialogue isolation, directional arrows/circles and a separate Cloud AI mode remain unimplemented. The existing model-backed Hybrid path remains opt-in. Local video processing with cached models is offline-capable independently of YouTube retrieval, which requires internet access.
+
+Final full regression suite passed (37 tests). The added silent-source and optional cleanup render smoke test passed separately after the full run began. Final browser checks covered the subsequent CSS and summary placement edits.

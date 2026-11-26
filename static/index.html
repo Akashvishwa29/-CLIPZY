@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Viral Clipper | Creator Studio</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <aside class="sidebar" aria-label="Primary sidebar">
+      <div class="brand-row">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">AI Viral Clipper</span>
+            <span class="brand-sub">Creator Studio</span>
+          </div>
+        </div>
+        <button type="button" id="collapse-sidebar-btn" class="collapse-btn" aria-label="Toggle sidebar" aria-expanded="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+      </div>
+
+      <nav class="nav-list" aria-label="Workspace sections">
+        <button type="button" class="nav-item" data-view="overview" aria-current="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span class="nav-label">Overview</span>
+        </button>
+        <button type="button" class="nav-item" data-view="create" aria-current="page">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10.7l-5 3.6 1.9 5.7L12 16.6 7.1 20 9 14.3l-5-3.6 6.1-1.9z"/></svg>
+          <span class="nav-label">Create Clips</span>
+        </button>
+        <button type="button" class="nav-item" data-view="compare" aria-current="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/></svg>
+          <span class="nav-label">Compare</span>
+        </button>
+        <button type="button" class="nav-item" data-view="clips" aria-current="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>
+          <span class="nav-label">Generated Clips</span>
+          <span id="nav-clips-badge" class="nav-badge" hidden>0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="settings" aria-current="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.44 1.07H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="nav-label">Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="engine-status-line">
+          <span id="engine-dot" class="status-dot"></span>
+          <span id="engine-text" class="engine-label">Local engine ready</span>
+        </div>
+        <div id="engine-meta" class="engine-meta">Detecting hardware...</div>
+      </div>
+    </aside>
+
+    <main class="main-wrap">
+      <div class="mobile-topbar">
+        <strong>AI Viral Clipper</strong>
+        <button type="button" id="mobile-nav-btn" class="btn-secondary">Menu</button>
+      </div>
+
+      <!-- CREATE CLIPS VIEW -->
+      <section id="view-create" aria-labelledby="create-heading">
+        <div class="page-header">
+          <p class="eyebrow">AI Creator Workspace</p>
+          <h1 id="create-heading">Create viral moments.</h1>
+          <p>Turn long videos into ready-to-post shorts with AI.</p>
+        </div>
+
+        <form id="clip-form" class="card" style="margin-top: 1.35rem" novalidate>
+          <div role="tablist" class="tablist" aria-label="Video source">
+            <button type="button" role="tab" id="tab-youtube" class="tab-btn" aria-selected="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              YouTube URL
+            </button>
+            <button type="button" role="tab" id="tab-upload" class="tab-btn" aria-selected="false">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              Upload Video
+            </button>
+          </div>
+
+          <div id="panel-youtube" role="tabpanel" aria-labelledby="tab-youtube">
+            <label for="youtube_url" class="visually-hidden">YouTube Replay URL</label>
+            <div class="url-input-wrap">
+              <input
+                type="url"
+                id="youtube_url"
+                name="youtube_url"
+                class="input-control"
+                placeholder="Paste your authorized YouTube replay link here..."
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+              >
+              <button type="button" id="paste-url-btn" class="btn-secondary">Paste</button>
+              <button type="button" id="clear-url-btn" class="btn-secondary">Clear</button>
+            </div>
+            <p id="url-inline-error" class="alert-err" style="margin-top: 0.65rem" hidden></p>
+          </div>
+
+          <div id="panel-upload" role="tabpanel" aria-labelledby="tab-upload" hidden>
+            <input type="file" id="video_file" name="video_file" class="visually-hidden" accept=".mp4,.mov,.mkv,.webm,video/*">
+            <input type="hidden" id="local_path" name="local_path">
+            <div id="upload-dropzone" class="dropzone">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#8B5CF6" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <div><strong>Drag and drop your video here</strong></div>
+              <div class="hint">Supports MP4, MOV, MKV, and WEBM</div>
+              <div style="display:flex; gap:0.6rem; flex-wrap:wrap; justify-content:center; margin-top:0.25rem">
+                <button type="button" id="browse-files-btn" class="btn-secondary">Browse Files</button>
+                <button type="button" id="finder-pick-btn" class="btn-secondary">Select via Mac Finder</button>
+              </div>
+              <div id="selected-file-pill" class="file-pill" hidden>
+                <span id="selected-file-name"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="controls-grid">
+            <div class="control-group">
+              <span class="control-label">Number of clips</span>
+              <div id="clip-count-group" class="pill-group" role="group" aria-label="Number of clips">
+                <button type="button" class="pill-btn" data-value="1" aria-pressed="false">1 clip</button>
+                <button type="button" class="pill-btn" data-value="3" aria-pressed="false">3</button>
+                <button type="button" class="pill-btn" data-value="5" aria-pressed="true">5</button>
+                <button type="button" class="pill-btn" data-value="10" aria-pressed="false">10</button>
+                <button type="button" class="pill-btn" data-value="15" aria-pressed="false">15</button>
+                <button type="button" class="pill-btn" data-value="auto" aria-pressed="false">Auto</button>
+                <button type="button" id="custom-count-btn" class="pill-btn" data-value="custom" aria-pressed="false" aria-controls="custom-count-wrap" aria-expanded="false">Custom</button>
+              </div>
+              <div id="custom-count-wrap" class="custom-inline" hidden>
+                <div class="custom-inline-row">
+                  <label for="custom-count-input" class="hint">Clips (1–30):</label>
+                  <input type="number" id="custom-count-input" class="input-control" min="1" max="30" step="1" value="5" inputmode="numeric" aria-invalid="false" data-error="custom-count-error" disabled>
+                </div>
+                <div id="custom-count-error" class="inline-field-err" hidden><span role="img" aria-label="Error">⚠</span> Enter a whole number from 1 to 30.</div>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <span class="control-label">Clip duration</span>
+              <div id="clip-duration-group" class="pill-group" role="group" aria-label="Clip duration">
+                <button type="button" class="pill-btn" data-value="15" aria-pressed="false">15s</button>
+                <button type="button" class="pill-btn" data-value="30" aria-pressed="false">30s</button>
+                <button type="button" class="pill-btn" data-value="40" aria-pressed="true">40s</button>
+                <button type="button" class="pill-btn" data-value="50" aria-pressed="false">50s</button>
+                <button type="button" class="pill-btn" data-value="60" aria-pressed="false">60s</button>
+                <button type="button" class="pill-btn" data-value="auto" aria-pressed="false">Auto (30–50s)</button>
+                <button type="button" id="custom-duration-btn" class="pill-btn" data-value="custom" aria-pressed="false" aria-controls="custom-duration-wrap" aria-expanded="false">Custom</button>
+              </div>
+              <div id="custom-duration-wrap" class="custom-inline" hidden>
+                <div class="custom-inline-row">
+                  <label for="custom-duration-input" class="hint">Seconds (15–90):</label>
+                  <input type="number" id="custom-duration-input" class="input-control" min="15" max="90" step="1" value="45" inputmode="numeric" aria-invalid="false" data-error="custom-duration-error" disabled>
+                </div>
+                <div id="custom-duration-error" class="inline-field-err" hidden><span role="img" aria-label="Error">⚠</span> Enter a duration between 15 and 90 seconds.</div>
+              </div>
+            </div>
+          </div>
+
+          <details class="advanced-details">
+            <summary class="advanced-summary">
+              <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+              Advanced Settings
+            </summary>
+            <div class="advanced-body">
+              <div class="adv-field">
+                <label for="caption_language">Caption language</label>
+                <select id="caption_language" name="caption_language">
+                  <option value="auto" selected>Auto</option>
+                  <option value="en">English</option>
+                  <option value="hi">Hindi</option>
+                  <option value="hinglish">Hinglish (Roman Hindi)</option>
+                </select>
+              </div>
+              <div class="adv-field">
+                <label for="caption_style">Caption style</label>
+                <select id="caption_style" name="caption_style">
+                  <option value="gaming" selected>Gaming</option>
+                  <option value="bold">Bold</option>
+                  <option value="karaoke">Karaoke</option>
+                  <option value="minimal">Minimal</option>
+                </select>
+              </div>
+              <div class="adv-field">
+                <label for="editing_style">Editing style</label>
+                <select id="editing_style" name="editing_style">
+                  <option value="auto" selected>Auto</option>
+                  <option value="funny">Funny</option>
+                  <option value="gaming">Gaming</option>
+                  <option value="cinematic">Cinematic</option>
+                  <option value="clean">Clean</option>
+                </select>
+              </div>
+              <div class="adv-field">
+                <label for="output_resolution">Output quality</label>
+                <select id="output_resolution" name="output_resolution">
+                  <option value="1080p" selected>1080p vertical</option>
+                  <option value="720p">720p vertical</option>
+                </select>
+              </div>
+              <div class="adv-subhead">Multi-Source Meme Engine</div>
+              <div class="adv-field">
+                <label for="meme_source">Meme source</label>
+                <select id="meme_source" name="meme_source">
+                  <option value="auto" selected>Auto Multi-Source</option>
+                  <option value="local">Local Library</option>
+                  <option value="kapwing">Kapwing Templates (Original)</option>
+                  <option value="vlipsy">Vlipsy API</option>
+                  <option value="giphy">GIPHY API</option>
+                </select>
+              </div>
+              <div class="adv-field">
+                <label for="meme_intensity">Meme intensity</label>
+                <select id="meme_intensity" name="meme_intensity">
+                  <option value="off">Off</option>
+                  <option value="low">Low (Subtle)</option>
+                  <option value="medium" selected>Medium (Balanced)</option>
+                  <option value="high">High (Meme-Heavy)</option>
+                </select>
+              </div>
+              <div class="adv-field">
+                <label for="meme_format">Meme format</label>
+                <select id="meme_format" name="meme_format">
+                  <option value="auto" selected>Auto Mix (GIF / PiP / Cutaway)</option>
+                  <option value="overlay">Reaction Sticker Overlay</option>
+                  <option value="gif">Animated GIF Overlay</option>
+                  <option value="video">Reaction PiP Video</option>
+                  <option value="cutaway">Full-Screen Cutaway</option>
+                </select>
+              </div>
+              <div class="adv-field">
+                <label for="meme_style">Meme style</label>
+                <select id="meme_style" name="meme_style">
+                  <option value="auto" selected>Auto Context</option>
+                  <option value="gaming">Gaming (Clutch / Rage)</option>
+                  <option value="funny">Funny Reactions</option>
+                  <option value="hinglish">Hinglish &amp; Desi Context</option>
+                  <option value="shock">Shock / Plot Twist</option>
+                  <option value="fail">Fail / Disaster</option>
+                  <option value="savage">Savage / Roast</option>
+                  <option value="reaction">Stream Reactions</option>
+                </select>
+              </div>
+              <div id="meme-provider-badges" class="provider-badges" aria-label="Meme provider status"></div>
+              <div class="toggles-row">
+                <label class="toggle-item"><input type="checkbox" id="enable_captions" checked> AI Captions</label>
+                <label class="toggle-item"><input type="checkbox" id="enable_memes" checked> Automatic Memes</label>
+                <label class="toggle-item"><input type="checkbox" id="enable_zooms" checked> Smart Zooms</label>
+                <label class="toggle-item"><input type="checkbox" id="enable_sound_effects" checked> Sound Effects</label>
+              </div>
+            </div>
+          </details>
+
+          <div id="generation-summary" class="generation-summary" aria-live="polite">
+            <span class="summary-kicker">Effective settings</span>
+            <strong id="generation-summary-text">5 clips × 40 seconds | 1080p | MP4</strong>
+          </div>
+
+          <section class="advanced-editing" data-editing="create">
+            <div class="editing-header">
+              <div class="editing-heading">
+                <strong id="create-ai-editing-label">Advanced AI Editing</strong>
+                <p class="hint" data-edit-standard>Standard clipping and editing will be used.</p>
+              </div>
+              <button type="button" class="editing-switch" role="switch" aria-checked="false"
+                      aria-labelledby="create-ai-editing-label" aria-controls="create-ai-editing-settings"
+                      data-edit-toggle>Off</button>
+            </div>
+            <div id="create-ai-editing-settings" data-edit-settings hidden>
+              <div class="advanced-body" data-edit-fields>
+                <div class="adv-field">
+                  <label for="create-ai-preset">Editing preset</label>
+                  <select id="create-ai-preset" data-setting="preset">
+                    <option value="smart_auto">Smart Auto</option>
+                  </select>
+                </div>
+                <div class="adv-field">
+                  <label for="create-caption-animation">Caption animation</label>
+                  <select id="create-caption-animation" data-setting="caption_animation">
+                    <option value="pop">Pop</option>
+                    <option value="bounce">Bounce</option>
+                    <option value="fade">Fade</option>
+                    <option value="off">Off</option>
+                  </select>
+                </div>
+                <div class="adv-field">
+                  <label for="create-processing-mode">AI processing</label>
+                  <select id="create-processing-mode" data-processing-mode>
+                    <option value="local">Local Only</option>
+                    <option value="hybrid">Hybrid AI</option>
+                  </select>
+                </div>
+                <p class="hint editing-wide" data-cloud-note hidden>Hybrid AI can contact configured providers and may consume API quota or incur charges.</p>
+              </div>
+              <div class="toggles-row" data-edit-effects>
+                <label class="toggle-item"><input type="checkbox" data-setting="audio_enhancement" checked> Audio enhancement</label>
+                <label class="toggle-item"><input type="checkbox" data-setting="noise_reduction"> Noise reduction</label>
+                <label class="toggle-item"><input type="checkbox" data-setting="smart_reframing" checked> Smart reframing</label>
+                <label class="toggle-item"><input type="checkbox" data-setting="cinematic_transitions"> Cinematic transitions</label>
+                <label class="toggle-item"><input type="checkbox" data-setting="motion_graphics"> Motion graphics</label>
+                <label class="toggle-item"><input type="checkbox" data-setting="color_correction"> Color correction</label>
+              </div>
+              <p class="hint">Advanced editing may increase generation time.</p>
+            </div>
+          </section>
+          <button type="submit" id="generate-btn" class="btn-generate">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10.7l-5 3.6 1.9 5.7L12 16.6 7.1 20 9 14.3l-5-3.6 6.1-1.9z"/></svg>
+            Generate Viral Clips
+          </button>
+        </form>
+
+        <!-- Processing Section -->
+        <section id="processing-section" class="card processing-card" style="margin-top: 1.35rem" aria-label="Processing status" hidden>
+          <div class="proc-top">
+            <div>
+              <strong id="proc-stage">Preparing video</strong>
+              <div id="proc-message" class="hint" role="status" aria-live="polite">Starting...</div>
+            </div>
+            <div class="proc-metrics">
+              <span>Elapsed: <strong id="proc-elapsed">0s</strong></span>
+              <span>Clips: <strong id="proc-clips-ratio">0 / 0</strong></span>
+              <button type="button" id="cancel-btn" class="btn-secondary" hidden>Cancel</button>
+            </div>
+          </div>
+          <label for="job-progress" class="visually-hidden">Job progress</label>
+          <progress id="job-progress" max="100" value="0"></progress>
+          <div id="stage-pills" class="stage-pills"></div>
+          <p id="proc-note" class="alert-note" hidden></p>
+          <p id="proc-error" class="alert-err" role="alert" hidden></p>
+        </section>
+
+        <!-- Generated Clips Inline Gallery -->
+        <section id="create-gallery-section" style="margin-top: 1.5rem" hidden>
+          <div class="section-head">
+            <h2>Generated clips</h2>
+            <div style="display:flex; gap:0.6rem; flex-wrap:wrap">
+              <button type="button" id="download-all-btn-1" class="btn-secondary">Download All MP4s</button>
+              <button type="button" id="clear-clips-btn-1" class="btn-secondary">Clear Clips</button>
+            </div>
+          </div>
+          <div id="create-gallery-grid" class="gallery-grid"></div>
+        </section>
+      </section>
+
+      <!-- COMPARE VIEW -->
+      <section id="view-compare" aria-labelledby="compare-heading" hidden>
+        <div class="page-header">
+          <p class="eyebrow">AI Comparison Engine</p>
+          <h1 id="compare-heading">Compare</h1>
+          <p>Two games. Same moments. See the difference.</p>
+        </div>
+
+        <form id="compare-form" style="margin-top: 1.35rem" novalidate>
+          <div class="compare-sources-grid">
+            <!-- VIDEO A CARD -->
+            <div class="card compare-card" data-slot="a">
+              <div class="compare-card-head">
+                <span class="compare-badge compare-badge-a">Video A</span>
+                <label for="cmp-game-a" class="visually-hidden">Video A game name</label>
+                <input type="text" id="cmp-game-a" class="input-control cmp-game-input" value="GTA V" maxlength="32" placeholder="Game A name">
+              </div>
+
+              <div role="tablist" class="tablist" aria-label="Video A source">
+                <button type="button" role="tab" id="cmp-tab-yt-a" class="tab-btn" aria-selected="true">YouTube URL</button>
+                <button type="button" role="tab" id="cmp-tab-up-a" class="tab-btn" aria-selected="false">Upload Video</button>
+              </div>
+
+              <div id="cmp-panel-yt-a" role="tabpanel" aria-labelledby="cmp-tab-yt-a">
+                <div class="url-input-wrap">
+                  <input type="url" id="cmp-url-a" class="input-control" placeholder="Paste Video A YouTube link..." autocorrect="off" autocapitalize="none" spellcheck="false">
+                  <button type="button" id="cmp-paste-a" class="btn-secondary">Paste</button>
+                  <button type="button" id="cmp-clear-a" class="btn-secondary">Clear</button>
+                </div>
+              </div>
+
+              <div id="cmp-panel-up-a" role="tabpanel" aria-labelledby="cmp-tab-up-a" hidden>
+                <input type="file" id="cmp-file-a" class="visually-hidden" accept=".mp4,.mov,.mkv,.webm,video/*">
+                <input type="hidden" id="cmp-path-a">
+                <div id="cmp-drop-a" class="dropzone">
+                  <div><strong>Drop Video A here</strong></div>
+                  <div class="hint">MP4, MOV, MKV, WEBM</div>
+                  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center">
+                    <button type="button" id="cmp-browse-a" class="btn-secondary">Browse Files</button>
+                    <button type="button" id="cmp-finder-a" class="btn-secondary">Select via Mac Finder</button>
+                  </div>
+                </div>
+              </div>
+
+              <p id="cmp-err-a" class="alert-err" style="margin-top:0.65rem" hidden></p>
+              <div id="cmp-meta-a" class="cmp-meta-box">
+                <div class="cmp-meta-row"><span class="hint">Status:</span> <strong id="cmp-status-a">Waiting for Video A</strong></div>
+                <div class="cmp-meta-row"><span class="hint">Title:</span> <span id="cmp-title-a">—</span></div>
+                <div class="cmp-meta-row"><span class="hint">Duration / Res:</span> <span id="cmp-info-a">—</span></div>
+              </div>
+              <video id="cmp-preview-a" class="cmp-source-preview" controls playsInline preload="metadata" hidden></video>
+            </div>
+
+            <!-- VIDEO B CARD -->
+            <div class="card compare-card" data-slot="b">
+              <div class="compare-card-head">
+                <span class="compare-badge compare-badge-b">Video B</span>
+                <label for="cmp-game-b" class="visually-hidden">Video B game name</label>
+                <input type="text" id="cmp-game-b" class="input-control cmp-game-input" value="GTA VI" maxlength="32" placeholder="Game B name">
+              </div>
+
+              <div role="tablist" class="tablist" aria-label="Video B source">
+                <button type="button" role="tab" id="cmp-tab-yt-b" class="tab-btn" aria-selected="true">YouTube URL</button>
+                <button type="button" role="tab" id="cmp-tab-up-b" class="tab-btn" aria-selected="false">Upload Video</button>
+              </div>
+
+              <div id="cmp-panel-yt-b" role="tabpanel" aria-labelledby="cmp-tab-yt-b">
+                <div class="url-input-wrap">
+                  <input type="url" id="cmp-url-b" class="input-control" placeholder="Paste Video B YouTube link..." autocorrect="off" autocapitalize="none" spellcheck="false">
+                  <button type="button" id="cmp-paste-b" class="btn-secondary">Paste</button>
+                  <button type="button" id="cmp-clear-b" class="btn-secondary">Clear</button>
+                </div>
+              </div>
+
+              <div id="cmp-panel-up-b" role="tabpanel" aria-labelledby="cmp-tab-up-b" hidden>
+                <input type="file" id="cmp-file-b" class="visually-hidden" accept=".mp4,.mov,.mkv,.webm,video/*">
+                <input type="hidden" id="cmp-path-b">
+                <div id="cmp-drop-b" class="dropzone">
+                  <div><strong>Drop Video B here</strong></div>
+                  <div class="hint">MP4, MOV, MKV, WEBM</div>
+                  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center">
+                    <button type="button" id="cmp-browse-b" class="btn-secondary">Browse Files</button>
+                    <button type="button" id="cmp-finder-b" class="btn-secondary">Select via Mac Finder</button>
+                  </div>
+                </div>
+              </div>
+
+              <p id="cmp-err-b" class="alert-err" style="margin-top:0.65rem" hidden></p>
+              <div id="cmp-meta-b" class="cmp-meta-box">
+                <div class="cmp-meta-row"><span class="hint">Status:</span> <strong id="cmp-status-b">Waiting for Video B</strong></div>
+                <div class="cmp-meta-row"><span class="hint">Title:</span> <span id="cmp-title-b">—</span></div>
+                <div class="cmp-meta-row"><span class="hint">Duration / Res:</span> <span id="cmp-info-b">—</span></div>
+              </div>
+              <video id="cmp-preview-b" class="cmp-source-preview" controls playsInline preload="metadata" hidden></video>
+            </div>
+          </div>
+
+          <!-- Compare Functional Controls Card -->
+          <div class="card" style="margin-top: 1.25rem">
+            <div class="controls-grid" style="margin-top:0">
+              <div class="control-group">
+                <span class="control-label">Number of comparison clips</span>
+                <div id="cmp-count-group" class="pill-group" role="group" aria-label="Number of comparison clips">
+                  <button type="button" class="pill-btn" data-value="1" aria-pressed="false">1 clip</button>
+                  <button type="button" class="pill-btn" data-value="3" aria-pressed="false">3</button>
+                  <button type="button" class="pill-btn" data-value="5" aria-pressed="true">5</button>
+                  <button type="button" class="pill-btn" data-value="10" aria-pressed="false">10</button>
+                  <button type="button" class="pill-btn" data-value="15" aria-pressed="false">15</button>
+                  <button type="button" class="pill-btn" data-value="auto" aria-pressed="false">Auto</button>
+                  <button type="button" id="cmp-custom-count-btn" class="pill-btn" data-value="custom" aria-pressed="false" aria-controls="cmp-custom-count-wrap" aria-expanded="false">Custom</button>
+                </div>
+                <div id="cmp-custom-count-wrap" class="custom-inline" hidden>
+                  <div class="custom-inline-row">
+                    <label for="cmp-custom-count-input" class="hint">Clips (1–30):</label>
+                    <input type="number" id="cmp-custom-count-input" class="input-control" min="1" max="30" step="1" value="5" inputmode="numeric" aria-invalid="false" data-error="cmp-custom-count-err" disabled>
+                  </div>
+                  <div id="cmp-custom-count-err" class="inline-field-err" hidden><span role="img" aria-label="Error">⚠</span> Enter a whole number from 1 to 30.</div>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <span class="control-label">Clip duration</span>
+                <div id="cmp-dur-group" class="pill-group" role="group" aria-label="Comparison clip duration">
+                  <button type="button" class="pill-btn" data-value="15" aria-pressed="false">15s</button>
+                  <button type="button" class="pill-btn" data-value="30" aria-pressed="false">30s</button>
+                  <button type="button" class="pill-btn" data-value="40" aria-pressed="true">40s</button>
+                  <button type="button" class="pill-btn" data-value="50" aria-pressed="false">50s</button>
+                  <button type="button" class="pill-btn" data-value="60" aria-pressed="false">60s</button>
+                  <button type="button" class="pill-btn" data-value="auto" aria-pressed="false">Auto (30–50s)</button>
+                  <button type="button" id="cmp-custom-dur-btn" class="pill-btn" data-value="custom" aria-pressed="false" aria-controls="cmp-custom-dur-wrap" aria-expanded="false">Custom</button>
+                </div>
+                <div id="cmp-custom-dur-wrap" class="custom-inline" hidden>
+                  <div class="custom-inline-row">
+                    <label for="cmp-custom-dur-input" class="hint">Seconds (15–90):</label>
+                    <input type="number" id="cmp-custom-dur-input" class="input-control" min="15" max="90" step="1" value="45" inputmode="numeric" aria-invalid="false" data-error="cmp-custom-dur-err" disabled>
+                  </div>
+                  <div id="cmp-custom-dur-err" class="inline-field-err" hidden><span role="img" aria-label="Error">⚠</span> Enter a duration between 15 and 90 seconds.</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="advanced-body" style="border-top:1px solid var(--border); margin-top:1.15rem; padding-top:1rem; padding-bottom:0">
+              <div class="adv-field">
+                <label for="cmp-category">Comparison category</label>
+                <select id="cmp-category" name="category">
+                  <option value="auto" selected>Auto (Best Matches)</option>
+                </select>
+              </div>
+              <div class="adv-field">
+                <label for="cmp-layout">Comparison layout</label>
+                <select id="cmp-layout" name="layout">
+                  <option value="top_bottom" selected>Top and Bottom</option>
+                  <option value="before_after">Before and After</option>
+                  <option value="side_by_side">Side by Side</option>
+                  <option value="smart_auto">Smart Auto</option>
+                </select>
+              </div>
+              <div class="adv-field">
+                <label for="cmp-caption-lang">Caption language</label>
+                <select id="cmp-caption-lang" name="caption_language">
+                  <option value="hinglish" selected>Hinglish (Roman Hindi)</option>
+                  <option value="en">English</option>
+                  <option value="hi">Hindi</option>
+                  <option value="auto">Auto</option>
+                </select>
+              </div>
+              <div class="adv-field">
+                <label for="cmp-output-res">Output quality</label>
+                <select id="cmp-output-res" name="output_resolution">
+                  <option value="1080p" selected>1080p vertical (1080×1920)</option>
+                  <option value="720p">720p vertical (720×1280)</option>
+                </select>
+              </div>
+            </div>
+
+            <details class="advanced-details" style="margin-top:1.1rem">
+              <summary class="advanced-summary">
+                <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                Advanced Comparison Settings
+              </summary>
+              <div class="advanced-body">
+                <div class="adv-field">
+                  <label for="cmp-caption-style">Caption style</label>
+                  <select id="cmp-caption-style">
+                    <option value="gaming" selected>Gaming</option>
+                    <option value="bold">Bold</option>
+                    <option value="karaoke">Karaoke</option>
+                    <option value="minimal">Minimal</option>
+                  </select>
+                </div>
+                <div class="adv-field">
+                  <label for="cmp-audio-mode">Audio source</label>
+                  <select id="cmp-audio-mode">
+                    <option value="auto" selected>Smart Auto</option>
+                    <option value="video_a">Video A Audio</option>
+                    <option value="video_b">Video B Audio</option>
+                    <option value="switch">Smart Audio Switching</option>
+                    <option value="muted">Muted Source Audio</option>
+                  </select>
+                </div>
+                <div class="adv-field">
+                  <label for="cmp-meme-source">Meme source</label>
+                  <select id="cmp-meme-source">
+                    <option value="auto" selected>Auto Multi-Source</option>
+                    <option value="local">Local Library</option>
+                    <option value="kapwing">Kapwing Templates (Original)</option>
+                    <option value="vlipsy">Vlipsy API</option>
+                    <option value="giphy">GIPHY API</option>
+                  </select>
+                </div>
+                <div class="adv-field">
+                  <label for="cmp-meme-intensity">Meme intensity</label>
+                  <select id="cmp-meme-intensity">
+                    <option value="off">Off</option>
+                    <option value="low" selected>Low (Default)</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                </div>
+                <div class="adv-field">
+                  <label for="cmp-low-res">Apple Silicon mode</label>
+                  <select id="cmp-low-res">
+                    <option value="false" selected>Standard Quality</option>
+                    <option value="true">Low-Resource (720p M2)</option>
+                  </select>
+                </div>
+                <div class="toggles-row">
+                  <label class="toggle-item"><input type="checkbox" id="cmp-en-captions" checked> Captions</label>
+                  <label class="toggle-item"><input type="checkbox" id="cmp-en-memes" checked> Dynamic Memes</label>
+                  <label class="toggle-item"><input type="checkbox" id="cmp-en-zooms" checked> Smart Zooms</label>
+                  <label class="toggle-item"><input type="checkbox" id="cmp-en-sfx" checked> Sound Effects</label>
+                  <label class="toggle-item"><input type="checkbox" id="cmp-en-effects" checked> Comparison Effects</label>
+                </div>
+              </div>
+            </details>
+
+            <section class="advanced-editing" data-editing="compare">
+              <div class="editing-header">
+                <div class="editing-heading">
+                  <strong id="compare-ai-editing-label">Advanced AI Editing</strong>
+                  <p class="hint" data-edit-standard>Standard clipping and editing will be used.</p>
+                </div>
+                <button type="button" class="editing-switch" role="switch" aria-checked="false"
+                        aria-labelledby="compare-ai-editing-label" aria-controls="compare-ai-editing-settings"
+                        data-edit-toggle>Off</button>
+              </div>
+              <div id="compare-ai-editing-settings" data-edit-settings hidden>
+                <div class="advanced-body" data-edit-fields>
+                  <div class="adv-field">
+                    <label for="compare-ai-preset">Editing preset</label>
+                    <select id="compare-ai-preset" data-setting="preset">
+                      <option value="smart_auto">Smart Auto</option>
+                    </select>
+                  </div>
+                  <div class="adv-field">
+                    <label for="compare-caption-animation">Caption animation</label>
+                    <select id="compare-caption-animation" data-setting="caption_animation">
+                      <option value="pop">Pop</option>
+                      <option value="bounce">Bounce</option>
+                      <option value="fade">Fade</option>
+                      <option value="off">Off</option>
+                    </select>
+                  </div>
+                  <div class="adv-field">
+                    <label for="compare-processing-mode">AI processing</label>
+                    <select id="compare-processing-mode" data-processing-mode>
+                      <option value="local">Local Only</option>
+                      <option value="hybrid">Hybrid AI</option>
+                    </select>
+                  </div>
+                  <p class="hint editing-wide" data-cloud-note hidden>Hybrid AI can contact configured providers and may consume API quota or incur charges.</p>
+                </div>
+                <div class="toggles-row" data-edit-effects>
+                  <label class="toggle-item"><input type="checkbox" data-setting="audio_enhancement" checked> Audio enhancement</label>
+                  <label class="toggle-item"><input type="checkbox" data-setting="noise_reduction"> Noise reduction</label>
+                </div>
+                <p class="hint">Advanced editing may increase generation time.</p>
+              </div>
+            </section>
+            <div id="cmp-summary" class="generation-summary" aria-live="polite">
+              <span class="summary-kicker">Effective comparison settings</span>
+              <strong id="cmp-summary-text">5 comparison clips × 40 seconds | 1080p | 9:16 | MP4</strong>
+            </div>
+
+            <button type="submit" id="cmp-generate-btn" class="btn-generate">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/></svg>
+              Generate Comparison Clips
+            </button>
+          </div>
+        </form>
+
+        <!-- Independent Compare Processing Section -->
+        <section id="cmp-proc-section" class="card processing-card" style="margin-top:1.35rem" aria-label="Comparison status" hidden>
+          <div class="proc-top">
+            <div>
+              <strong id="cmp-proc-stage">Preparing Video A</strong>
+              <div id="cmp-proc-message" class="hint" role="status" aria-live="polite">Starting...</div>
+            </div>
+            <div class="proc-metrics">
+              <span>Elapsed: <strong id="cmp-proc-elapsed">0s</strong></span>
+              <span>Clips: <strong id="cmp-proc-ratio">0 / 0</strong></span>
+              <button type="button" id="cmp-cancel-btn" class="btn-secondary" hidden>Cancel</button>
+            </div>
+          </div>
+          <label for="cmp-progress" class="visually-hidden">Comparison job progress</label>
+          <progress id="cmp-progress" max="100" value="0"></progress>
+          <div id="cmp-stage-pills" class="stage-pills"></div>
+          <p id="cmp-proc-note" class="alert-note" hidden></p>
+          <p id="cmp-proc-error" class="alert-err" role="alert" hidden></p>
+        </section>
+
+        <!-- Inline Compare Clips Gallery -->
+        <section id="cmp-gallery-section" style="margin-top:1.5rem" hidden>
+          <div class="section-head">
+            <h2>Generated comparison clips</h2>
+            <div style="display:flex; gap:0.6rem; flex-wrap:wrap">
+              <button type="button" id="cmp-download-all-btn" class="btn-secondary">Download All MP4s</button>
+              <button type="button" id="cmp-clear-btn" class="btn-secondary">Clear Clips</button>
+            </div>
+          </div>
+          <div id="cmp-gallery-grid" class="gallery-grid"></div>
+        </section>
+      </section>
+
+      <!-- OVERVIEW VIEW -->
+      <section id="view-overview" aria-labelledby="overview-heading" hidden>
+        <div class="page-header">
+          <p class="eyebrow">Session Overview</p>
+          <h1 id="overview-heading">Current session activity.</h1>
+          <p>Temporary clips live only during this session—download your MP4s before closing the app.</p>
+        </div>
+
+        <div class="stats-grid" style="margin-top: 1.35rem">
+          <div class="stat-card"><div class="stat-label">Generated Clips</div><div id="ov-count" class="stat-value">0</div></div>
+          <div class="stat-card"><div class="stat-label">Total Duration</div><div id="ov-dur" class="stat-value">0s</div></div>
+          <div class="stat-card"><div class="stat-label">Total File Size</div><div id="ov-size" class="stat-value">0 MB</div></div>
+          <div class="stat-card"><div class="stat-label">Engine Status</div><div id="ov-status" class="stat-value" style="font-size:1.15rem">Ready</div></div>
+        </div>
+
+        <div class="card" style="margin-top: 1.35rem">
+          <div class="section-head"><h2>Recent clips in this session</h2></div>
+          <div id="ov-recent"></div>
+        </div>
+      </section>
+
+      <!-- GENERATED CLIPS VIEW -->
+      <section id="view-clips" aria-labelledby="clips-heading" hidden>
+        <div class="page-header">
+          <p class="eyebrow">MP4 Exports</p>
+          <h1 id="clips-heading">Generated clips.</h1>
+          <p>Preview and download ready-to-post vertical MP4 videos. Downloaded files stay safely in your Downloads folder.</p>
+        </div>
+        <div class="section-head" style="margin-top: 1.35rem">
+          <div id="clips-filter-group" class="pill-group" role="group" aria-label="Filter clips by type">
+            <button type="button" class="pill-btn" data-filter="all" aria-pressed="true">All Clips</button>
+            <button type="button" class="pill-btn" data-filter="viral" aria-pressed="false">Viral Clips</button>
+            <button type="button" class="pill-btn" data-filter="comparison" aria-pressed="false">Comparison Clips</button>
+          </div>
+          <div style="display:flex; gap:0.6rem; flex-wrap:wrap">
+            <button type="button" id="download-all-btn-2" class="btn-secondary" disabled>Download All MP4s</button>
+            <button type="button" id="clear-clips-btn-2" class="btn-secondary" disabled>Clear Clips</button>
+          </div>
+        </div>
+        <div id="all-clips-empty" class="card hint">No clips generated in this session yet.</div>
+        <div id="all-clips-grid" class="gallery-grid"></div>
+      </section>
+
+      <!-- SETTINGS / ENGINE STATUS VIEW -->
+      <section id="view-settings" aria-labelledby="settings-heading" hidden>
+        <div class="page-header">
+          <p class="eyebrow">Hardware &amp; Pipeline</p>
+          <h1 id="settings-heading">Local engine &amp; environment.</h1>
+          <p>Live hardware capabilities detected on your MacBook Air M2.</p>
+        </div>
+        <div class="card" style="margin-top: 1.35rem">
+          <table class="kv-table">
+            <tbody id="sys-table-body"></tbody>
+          </table>
+        </div>
+        <div class="card" style="margin-top: 1.25rem">
+          <h2 class="section-subhead">Meme Providers &amp; Licensing</h2>
+          <p class="hint" style="margin: 0.25rem 0 0.9rem">Live connection state for each meme provider. Unconfigured API keys fall back cleanly to original local templates and stickers.</p>
+          <table class="kv-table">
+            <tbody id="meme-providers-table"></tbody>
+          </table>
+          <h3 class="section-subhead" style="margin-top: 1.25rem">Recent Internal Meme Attributions</h3>
+          <div id="meme-attributions-list" class="hint" style="margin-top: 0.45rem">No memes recorded yet.</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/editing.js"></script>
+  <script src="/static/app.js"></script>
+  <script src="/static/compare.js"></script>
+</body>
+</html>

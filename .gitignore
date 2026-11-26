@@ -1,0 +1,32 @@
+.DS_Store
+._*
+
+# Local environment and credentials
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python caches and build outputs
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Private work files, test exports and third-party references
+.work/
+/tests/output/
+/output/
+/references/
+*.mp4
+*.mov
+*.mkv
+*.webm
+!/assets/memes/videos/*.mp4
