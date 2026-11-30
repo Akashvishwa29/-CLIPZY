@@ -1,0 +1,14 @@
+# Linux / Vercel Container runtime dependencies (excludes macOS-only mlx packages)
+numpy==2.4.6
+pillow==13.0.0
+opencv-python-headless==4.14.0.94
+scenedetect==0.7.3
+soundfile==0.14.0
+faster-whisper==1.2.1
+yt-dlp==2026.11.23
+google-genai==3.6.1
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+pydantic==2.14.4
+vercel==0.13.3

@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import atexit
+import json
 import logging
 import math
+import platform
+import queue
 import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -12,12 +16,19 @@ import uuid
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+
+from .cloud_blob import (
+    blob_enabled,
+    cloud_streaming_enabled,
+    download_blob_to_file,
+    upload_clip_to_blob,
+)
 
 from .compare_analyze import SUPPORTED_COMPARE_CATEGORIES
 from .compare_pipeline import CompareJobOptions, run_compare_pipeline
@@ -156,10 +167,22 @@ def index(request: Request):
 
 @app.get("/api/system")
 def get_system_info():
-    """Return real detected Mac hardware, FFmpeg, and Whisper engine status."""
+    """Return real detected hardware, FFmpeg, Whisper engine, and cloud runtime status."""
     env = probe_environment()
+    os_label = (
+        f"macOS {env.macos_version}".strip()
+        if env.os_name == "Darwin"
+        else f"{env.os_name} {platform.release()}".strip()
+    )
+    streaming = cloud_streaming_enabled()
+    blob_on = blob_enabled()
+    storage_mode = (
+        "Vercel Blob + ephemeral /tmp"
+        if blob_on
+        else ("Ephemeral cloud /tmp (streamed)" if streaming else "Ephemeral session (auto-cleaned on close)")
+    )
     return {
-        "os": f"macOS {env.macos_version}".strip(),
+        "os": os_label,
         "arch": env.arch,
         "ram_gb": env.ram_gb,
         "free_disk_gb": env.free_disk_gb,
@@ -167,8 +190,10 @@ def get_system_info():
         "videotoolbox": env.videotoolbox_available,
         "whisper_backend": "MLX Whisper (Metal)" if env.mlx_whisper_available else "faster-whisper (CPU INT8)",
         "supported_formats": sorted(SUPPORTED_VIDEO_EXTS),
-        "storage_mode": "Ephemeral session (auto-cleaned on close)",
+        "storage_mode": storage_mode,
         "low_resource": bool(_TEST_CONFIG["low_resource"]),
+        "cloud_streaming": streaming,
+        "blob_enabled": blob_on,
     }
 
 
@@ -210,6 +235,11 @@ def download_clip(filename: str, download: int = Query(0)):
 @app.post("/api/pick-file")
 def pick_local_file():
     """Open native macOS Finder file dialog to pick a local video without copying gigabytes."""
+    if sys.platform != "darwin":
+        raise HTTPException(
+            status_code=400,
+            detail="Native Finder picker is only available locally on macOS. Use YouTube URL or Upload Video.",
+        )
     import subprocess
 
     script = (
@@ -225,14 +255,57 @@ def pick_local_file():
         raise HTTPException(status_code=500, detail=f"File picker unavailable: {exc}") from exc
 
 
+def _attach_blob_urls(clip_ui: Dict[str, Any], mp4: Path, prefix: str) -> None:
+    uploaded = upload_clip_to_blob(mp4, prefix=prefix)
+    if uploaded:
+        if uploaded.get("url"):
+            clip_ui["preview_url"] = uploaded["url"]
+            clip_ui["blob_url"] = uploaded["url"]
+        if uploaded.get("download_url"):
+            clip_ui["download_url"] = uploaded["download_url"]
+
+
+def _stream_worker_events(start_worker: Callable[[Callable[[Dict[str, Any]], None]], None]) -> Iterator[bytes]:
+    q: queue.Queue[Optional[Dict[str, Any]]] = queue.Queue()
+
+    def _emit(payload: Dict[str, Any]) -> None:
+        q.put(payload)
+
+    def _runner() -> None:
+        try:
+            start_worker(_emit)
+        finally:
+            q.put(None)
+
+    threading.Thread(target=_runner, daemon=True).start()
+    while True:
+        try:
+            item = q.get(timeout=4.0)
+        except queue.Empty:
+            yield (json.dumps({"type": "heartbeat"}) + "\n").encode("utf-8")
+            continue
+        if item is None:
+            break
+        yield (json.dumps(item) + "\n").encode("utf-8")
+
+
 def _run_job_worker(
     source_path: Optional[Path],
     youtube_url: str,
     uploaded_temp: Optional[Path],
     opts: JobOptions,
+    emit: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> None:
     out_dir, work_dir = _active_dirs()
     t0 = time.time()
+
+    def _emit_snapshot() -> None:
+        if emit is None:
+            return
+        with _JOB_LOCK:
+            snap = dict(_JOB_STATE)
+            snap["session_stats"] = _compute_session_stats(snap.get("clips") or [])
+        emit({"type": "status", "state": snap})
 
     def _on_status(
         pct: float,
@@ -249,6 +322,7 @@ def _run_job_worker(
             requested_clips=requested_clips if requested_clips is not None else (_JOB_STATE.get("requested_clips") or 0),
             elapsed_sec=round(time.time() - t0, 1),
         )
+        _emit_snapshot()
 
     try:
         if youtube_url:
@@ -280,7 +354,7 @@ def _run_job_worker(
         for c in result["clips"]:
             mp4 = Path(c["output_mp4"])
             size_mb = round(mp4.stat().st_size / (1024 * 1024), 2) if mp4.exists() else 0.0
-            clips_ui.append({
+            clip_entry = {
                 "clip_id": c["clip_id"],
                 "title": c.get("title") or c["clip_id"],
                 "filename": mp4.name,
@@ -295,7 +369,9 @@ def _run_job_worker(
                 "meme_providers": c.get("meme_providers", []),
                 "download_url": f"/api/clips/{mp4.name}?download=1",
                 "preview_url": f"/api/clips/{mp4.name}",
-            })
+            }
+            _attach_blob_urls(clip_entry, mp4, prefix="clips")
+            clips_ui.append(clip_entry)
             _prepare_youtube_review(clips_ui[-1], c, mp4, opts.caption_language)
 
         _set_state(
@@ -310,6 +386,7 @@ def _run_job_worker(
             clips=clips_ui,
             error="",
         )
+        _emit_snapshot()
     except JobCancelled:
         _wipe_ephemeral_job_files()
         _set_state(
@@ -324,6 +401,7 @@ def _run_job_worker(
             clips=[],
             error="",
         )
+        _emit_snapshot()
     except Exception as exc:
         logger.exception("Job failed")
         _set_state(
@@ -333,6 +411,7 @@ def _run_job_worker(
             message="Processing failed",
             error=str(exc),
         )
+        _emit_snapshot()
     finally:
         if uploaded_temp is not None:
             uploaded_temp.unlink(missing_ok=True)
@@ -379,6 +458,7 @@ def editing_presets():
 async def generate_clips(
     youtube_url: str = Form(""),
     local_path: str = Form(""),
+    blob_url: str = Form(""),
     video_file: Optional[UploadFile] = File(None),
     clip_count: str = Form("5"),
     clip_duration: str = Form("40"),
@@ -398,6 +478,7 @@ async def generate_clips(
     meme_intensity: str = Form("medium"),
     meme_format: str = Form("auto"),
     meme_style: str = Form("auto"),
+    stream: str = Form("0"),
 ):
     with _JOB_LOCK:
         if _JOB_STATE["status"] == "running":
@@ -450,6 +531,7 @@ async def generate_clips(
 
     url_clean = youtube_url.strip()
     path_clean = local_path.strip().strip('"').strip("'")
+    blob_clean = blob_url.strip()
     chosen_file: Optional[Path] = None
     uploaded_temp: Optional[Path] = None
 
@@ -467,6 +549,15 @@ async def generate_clips(
             shutil.copyfileobj(video_file.file, f)
         chosen_file = dest
         uploaded_temp = dest
+    elif blob_clean:
+        uploads_dir = _SESSION_ROOT / "create_uploads"
+        dest = uploads_dir / f"blob_{uuid.uuid4().hex[:8]}.mp4"
+        try:
+            chosen_file = download_blob_to_file(blob_clean, dest)
+            uploaded_temp = dest
+        except Exception as exc:
+            dest.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail=f"Could not fetch uploaded Blob video: {exc}") from exc
     elif path_clean:
         p = Path(path_clean).expanduser()
         if not p.exists() or not p.is_file():
@@ -495,6 +586,13 @@ async def generate_clips(
         clips=[],
         error="",
     )
+
+    if _parse_bool(stream):
+        return StreamingResponse(
+            _stream_worker_events(lambda emit: _run_job_worker(chosen_file, url_clean, uploaded_temp, opts, emit=emit)),
+            media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     t = threading.Thread(target=_run_job_worker, args=(chosen_file, url_clean, uploaded_temp, opts), daemon=True)
     t.start()
@@ -667,9 +765,17 @@ def _run_compare_worker(
     src_b: str | Path,
     temps_to_clean: List[Path],
     opts: CompareJobOptions,
+    emit: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> None:
     out_dir, work_dir = _compare_dirs()
     t0 = time.time()
+
+    def _emit_snapshot() -> None:
+        if emit is None:
+            return
+        with _COMPARE_LOCK:
+            snap = dict(_COMPARE_STATE)
+        emit({"type": "status", "state": snap})
 
     def _on_status(
         pct: float,
@@ -686,6 +792,7 @@ def _run_compare_worker(
             requested_clips=requested_clips if requested_clips is not None else (_COMPARE_STATE.get("requested_clips") or 0),
             elapsed_sec=round(time.time() - t0, 1),
         )
+        _emit_snapshot()
 
     try:
         res = run_compare_pipeline(
@@ -704,7 +811,7 @@ def _run_compare_worker(
         for c in res.get("clips", []):
             mp4 = Path(c["output_mp4"])
             size_mb = round(mp4.stat().st_size / (1024 * 1024), 2) if mp4.exists() else 0.0
-            clips_ui.append({
+            clip_entry = {
                 "clip_id": c["clip_id"],
                 "clip_type": "comparison",
                 "title": c.get("title") or mp4.stem,
@@ -718,7 +825,9 @@ def _run_compare_worker(
                 "sync_delta_sec": c.get("sync_delta_sec", 0.0),
                 "download_url": f"/api/compare/clips/{mp4.name}?download=1",
                 "preview_url": f"/api/compare/clips/{mp4.name}",
-            })
+            }
+            _attach_blob_urls(clip_entry, mp4, prefix="compare_clips")
+            clips_ui.append(clip_entry)
             _prepare_youtube_review(clips_ui[-1], c, mp4, opts.caption_language,
                                     labels=(opts.game_a, opts.game_b), comparison=True)
 
@@ -734,6 +843,7 @@ def _run_compare_worker(
             clips=clips_ui,
             error="",
         )
+        _emit_snapshot()
     except JobCancelled:
         _wipe_compare_ephemeral()
         _set_compare_state(
@@ -748,6 +858,7 @@ def _run_compare_worker(
             clips=[],
             error="",
         )
+        _emit_snapshot()
     except Exception as exc:
         logger.exception("Compare job failed")
         _set_compare_state(
@@ -757,6 +868,7 @@ def _run_compare_worker(
             message="Comparison failed",
             error=str(exc),
         )
+        _emit_snapshot()
     finally:
         for tp in temps_to_clean:
             tp.unlink(missing_ok=True)
@@ -769,6 +881,7 @@ def _resolve_compare_source(
     tag: str,
     uploads_dir: Path,
     temps: List[Path],
+    blob_url: str = "",
 ) -> str | Path:
     if upload is not None and upload.filename:
         suffix = Path(upload.filename).suffix.lower() or ".mp4"
@@ -780,6 +893,16 @@ def _resolve_compare_source(
             shutil.copyfileobj(upload.file, f)
         temps.append(dest)
         return dest
+    bu = blob_url.strip()
+    if bu:
+        dest = uploads_dir / f"cmp_{tag}_{uuid.uuid4().hex[:8]}.mp4"
+        try:
+            download_blob_to_file(bu, dest)
+            temps.append(dest)
+            return dest
+        except Exception as exc:
+            dest.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail=f"Video {tag}: could not fetch Blob video: {exc}") from exc
     lp = local_path.strip().strip('"').strip("'")
     if lp:
         p = Path(lp).expanduser()
@@ -799,10 +922,12 @@ def _resolve_compare_source(
 async def generate_compare_clips(
     youtube_url_a: str = Form(""),
     local_path_a: str = Form(""),
+    blob_url_a: str = Form(""),
     video_file_a: Optional[UploadFile] = File(None),
     game_a: str = Form("GTA V"),
     youtube_url_b: str = Form(""),
     local_path_b: str = Form(""),
+    blob_url_b: str = Form(""),
     video_file_b: Optional[UploadFile] = File(None),
     game_b: str = Form("GTA VI"),
     clip_count: str = Form("5"),
@@ -825,6 +950,7 @@ async def generate_compare_clips(
     meme_source: str = Form("auto"),
     meme_intensity: str = Form("low"),
     low_resource: str = Form("false"),
+    stream: str = Form("0"),
 ):
     with _COMPARE_LOCK:
         if _COMPARE_STATE["status"] == "running":
@@ -881,8 +1007,8 @@ async def generate_compare_clips(
     uploads_dir = _SESSION_ROOT / "compare_uploads"
     temps: List[Path] = []
     try:
-        src_a = _resolve_compare_source(youtube_url_a, local_path_a, video_file_a, "A", uploads_dir, temps)
-        src_b = _resolve_compare_source(youtube_url_b, local_path_b, video_file_b, "B", uploads_dir, temps)
+        src_a = _resolve_compare_source(youtube_url_a, local_path_a, video_file_a, "A", uploads_dir, temps, blob_url=blob_url_a)
+        src_b = _resolve_compare_source(youtube_url_b, local_path_b, video_file_b, "B", uploads_dir, temps, blob_url=blob_url_b)
     except (HTTPException, OSError):
         for temp in temps:
             temp.unlink(missing_ok=True)
@@ -903,6 +1029,12 @@ async def generate_compare_clips(
         clips=[],
         error="",
     )
+    if _parse_bool(stream):
+        return StreamingResponse(
+            _stream_worker_events(lambda emit: _run_compare_worker(src_a, src_b, temps, opts, emit=emit)),
+            media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
     t = threading.Thread(target=_run_compare_worker, args=(src_a, src_b, temps, opts), daemon=True)
     t.start()
     return {

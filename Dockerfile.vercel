@@ -1,0 +1,30 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PORT=80 \
+    VERCEL=1 \
+    CLOUD_STREAMING=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    libglib2.0-0 \
+    fonts-dejavu-core \
+    fonts-liberation2 \
+    fonts-noto-core \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY requirements-vercel.txt .
+RUN pip install --no-cache-dir -r requirements-vercel.txt
+
+COPY clipper ./clipper
+COPY static ./static
+
+RUN mkdir -p /app/assets && VERCEL=0 VERCEL_ENV= python -c "from clipper.assets_gen import ensure_sfx_assets, ensure_meme_assets, ensure_animated_meme_gifs, ensure_cutaway_meme_videos; ensure_sfx_assets(); ensure_meme_assets(); ensure_animated_meme_gifs(); ensure_cutaway_meme_videos()"
+
+EXPOSE 80
+
+CMD ["sh", "-c", "uvicorn clipper.web:app --host 0.0.0.0 --port ${PORT:-80} --log-level info --no-access-log"]

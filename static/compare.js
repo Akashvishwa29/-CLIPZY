@@ -423,42 +423,49 @@
     }
   }
 
+  function applyCompareSnapshot(st) {
+    const pct = Math.round((st.progress || 0) * 100);
+    if (st.status !== "idle") procSection.hidden = false;
+
+    document.getElementById("cmp-progress").value = pct;
+    procStageEl.textContent = st.stage || st.status;
+    procMsgEl.textContent = `${st.message || st.status} (${pct}%)`;
+    procElapsedEl.textContent = `${st.elapsed_sec || 0}s`;
+    procRatioEl.textContent = `${st.completed_clips || 0} / ${st.requested_clips || (st.clips ? st.clips.length : "Auto")}`;
+    renderCompareStages(st.stage || "Preparing Video A", st.status);
+
+    procNoteEl.hidden = !st.selection_note;
+    procNoteEl.textContent = st.selection_note || "";
+
+    if (st.status === "running") {
+      procErrEl.hidden = true;
+      generateBtn.disabled = true;
+      cancelBtn.hidden = false;
+    } else if (st.status === "failed") {
+      procErrEl.textContent = st.error || "Comparison failed.";
+      procErrEl.hidden = false;
+      generateBtn.disabled = false;
+      cancelBtn.hidden = true;
+      cancelBtn.disabled = false;
+      stopCmpPolling();
+    } else {
+      procErrEl.hidden = true;
+      generateBtn.disabled = false;
+      cancelBtn.hidden = true;
+      cancelBtn.disabled = false;
+      renderCompareGallery(st.clips || []);
+      stopCmpPolling();
+    }
+  }
+
   async function refreshCompareStatus() {
     try {
       const res = await fetch("/api/compare/status");
       const st = await res.json();
-      const pct = Math.round((st.progress || 0) * 100);
-      if (st.status !== "idle") procSection.hidden = false;
-
-      document.getElementById("cmp-progress").value = pct;
-      procStageEl.textContent = st.stage || st.status;
-      procMsgEl.textContent = `${st.message || st.status} (${pct}%)`;
-      procElapsedEl.textContent = `${st.elapsed_sec || 0}s`;
-      procRatioEl.textContent = `${st.completed_clips || 0} / ${st.requested_clips || (st.clips ? st.clips.length : "Auto")}`;
-      renderCompareStages(st.stage || "Preparing Video A", st.status);
-
-      procNoteEl.hidden = !st.selection_note;
-      procNoteEl.textContent = st.selection_note || "";
-
-      if (st.status === "running") {
-        procErrEl.hidden = true;
-        generateBtn.disabled = true;
-        cancelBtn.hidden = false;
-        if (!cmpPollTimer) startCmpPolling();
-      } else if (st.status === "failed") {
-        procErrEl.textContent = st.error || "Comparison failed.";
-        procErrEl.hidden = false;
-        generateBtn.disabled = false;
-        cancelBtn.hidden = true;
-        cancelBtn.disabled = false;
-        stopCmpPolling();
-      } else {
-        procErrEl.hidden = true;
-        generateBtn.disabled = false;
-        cancelBtn.hidden = true;
-        cancelBtn.disabled = false;
-        renderCompareGallery(st.clips || []);
-        stopCmpPolling();
+      applyCompareSnapshot(st);
+      const isCloud = window.clipzyCloudMode && window.clipzyCloudMode();
+      if (st.status === "running" && !cmpPollTimer && !isCloud) {
+        startCmpPolling();
       }
     } catch (_) {}
   }
@@ -535,12 +542,26 @@
       return;
     }
 
+    const isCloud = Boolean(window.clipzyCloudMode && window.clipzyCloudMode());
+    const fA = slotA.fileEl.files && slotA.fileEl.files[0];
+    const fB = slotB.fileEl.files && slotB.fileEl.files[0];
+    if (isCloud && slotMode.a === "upload" && fA && fA.size > 4 * 1024 * 1024) {
+      slotA.errEl.textContent = "Cloud uploads are limited to 4 MB combined per request on Vercel Hobby. Use a YouTube URL or smaller clips.";
+      slotA.errEl.hidden = false;
+      return;
+    }
+    if (isCloud && slotMode.b === "upload" && fB && fB.size > 4 * 1024 * 1024) {
+      slotB.errEl.textContent = "Cloud uploads are limited to 4 MB combined per request on Vercel Hobby. Use a YouTube URL or smaller clips.";
+      slotB.errEl.hidden = false;
+      return;
+    }
+
     if (slotMode.a === "youtube") fd.append("youtube_url_a", slotA.urlEl.value.trim());
-    else if (slotA.fileEl.files && slotA.fileEl.files[0]) fd.append("video_file_a", slotA.fileEl.files[0]);
+    else if (fA) fd.append("video_file_a", fA);
     else fd.append("local_path_a", slotA.pathEl.value.trim());
 
     if (slotMode.b === "youtube") fd.append("youtube_url_b", slotB.urlEl.value.trim());
-    else if (slotB.fileEl.files && slotB.fileEl.files[0]) fd.append("video_file_b", slotB.fileEl.files[0]);
+    else if (fB) fd.append("video_file_b", fB);
     else fd.append("local_path_b", slotB.pathEl.value.trim());
 
     fd.append("game_a", gameAInput.value.trim() || "GTA V");
@@ -563,6 +584,7 @@
     fd.append("enable_zooms", String(enZoomsEl.checked));
     fd.append("enable_sound_effects", String(enSfxEl.checked));
     if (enEffectsEl) fd.append("enable_compare_effects", String(enEffectsEl.checked));
+    if (isCloud) fd.append("stream", "1");
 
     generateBtn.disabled = true;
     procSection.hidden = false;
@@ -572,8 +594,17 @@
 
     try {
       const res = await fetch("/api/compare/generate", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Could not start comparison job");
+      const ctype = (res.headers.get("content-type") || "").toLowerCase();
+      if (res.ok && ctype.includes("application/x-ndjson") && window.clipzyConsumeNdjson) {
+        cmpRenderedSig = "";
+        cancelBtn.hidden = false;
+        await window.clipzyConsumeNdjson(res, applyCompareSnapshot);
+        generateBtn.disabled = false;
+        cancelBtn.hidden = true;
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `Could not start comparison job (HTTP ${res.status})`);
       cmpRenderedSig = "";
       startCmpPolling();
     } catch (err) {

@@ -86,9 +86,16 @@ def _sample_frames(
 
 
 def _detect_faces_in_frame(gray: np.ndarray) -> List[Tuple[int, int, int, int]]:
-    hc_dir = cv2.data.haarcascades
-    frontal = cv2.CascadeClassifier(os.path.join(hc_dir, "haarcascade_frontalface_alt2.xml"))
-    profile = cv2.CascadeClassifier(os.path.join(hc_dir, "haarcascade_profileface.xml"))
+    cascade_cls = getattr(cv2, "CascadeClassifier", None)
+    hc_dir = getattr(getattr(cv2, "data", None), "haarcascades", "")
+    if cascade_cls is None or not hc_dir:
+        return []
+    frontal_xml = os.path.join(hc_dir, "haarcascade_frontalface_alt2.xml")
+    profile_xml = os.path.join(hc_dir, "haarcascade_profileface.xml")
+    if not os.path.exists(frontal_xml):
+        return []
+    frontal = cascade_cls(frontal_xml)
+    profile = cascade_cls(profile_xml) if os.path.exists(profile_xml) else None
     ih, iw = gray.shape
     min_sz = (max(28, ih // 24), max(28, ih // 24))
     eq = cv2.equalizeHist(gray)
@@ -96,7 +103,7 @@ def _detect_faces_in_frame(gray: np.ndarray) -> List[Tuple[int, int, int, int]]:
     boxes: List[Tuple[int, int, int, int]] = []
     for (x, y, w, h) in frontal.detectMultiScale(eq, scaleFactor=1.12, minNeighbors=5, minSize=min_sz):
         boxes.append((int(x), int(y), int(w), int(h)))
-    if not boxes:
+    if not boxes and profile is not None:
         for (x, y, w, h) in profile.detectMultiScale(eq, scaleFactor=1.12, minNeighbors=5, minSize=min_sz):
             boxes.append((int(x), int(y), int(w), int(h)))
         flipped = cv2.flip(eq, 1)

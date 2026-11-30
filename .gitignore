@@ -98,6 +98,8 @@ htmlcov/
 # Additional local tooling, model and media outputs
 .pyenv/
 .ipynb_checkpoints/
+.vercel/
+.vercel
 .huggingface/
 *.h5
 *.hdf5
@@ -107,3 +109,4 @@ htmlcov/
 *.wmv
 *.m2ts
 *.ogv
+.env*

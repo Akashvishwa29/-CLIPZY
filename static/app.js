@@ -691,63 +691,102 @@ function updateOverview(st) {
   ovRecentEl.append(grid);
 }
 
+let cloudStreamingMode = false;
+
+window.clipzyCloudMode = () => cloudStreamingMode;
+window.clipzyConsumeNdjson = async function consumeNdjson(res, onState) {
+  if (!res.body || typeof res.body.getReader !== "function") {
+    const text = await res.text();
+    for (const line of text.split("\n")) {
+      const clean = line.trim();
+      if (!clean) continue;
+      const ev = JSON.parse(clean);
+      if (ev.type === "status" && ev.state) onState(ev.state);
+    }
+    return;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let nl = buf.indexOf("\n");
+    while (nl !== -1) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (line) {
+        try {
+          const ev = JSON.parse(line);
+          if (ev.type === "status" && ev.state) onState(ev.state);
+        } catch (_) {}
+      }
+      nl = buf.indexOf("\n");
+    }
+  }
+  if (buf.trim()) {
+    try {
+      const ev = JSON.parse(buf.trim());
+      if (ev.type === "status" && ev.state) onState(ev.state);
+    } catch (_) {}
+  }
+};
+
+function applyStatusSnapshot(st) {
+  const pct = Math.round((st.progress || 0) * 100);
+
+  if (st.status !== "idle") {
+    procSection.hidden = false;
+  }
+  procProgressEl.value = pct;
+  procStageEl.textContent = st.stage || st.status;
+  procMessageEl.textContent = `${st.message || st.status} (${pct}%)`;
+  procElapsedEl.textContent = `${st.elapsed_sec || 0}s`;
+  procClipsRatioEl.textContent = `${st.completed_clips || 0} / ${st.requested_clips || (st.clips ? st.clips.length : "Auto")}`;
+  renderStages(st.stage || "Preparing video", st.status);
+
+  procNoteEl.hidden = !st.selection_note;
+  procNoteEl.textContent = st.selection_note || "";
+
+  const readyLabel = cloudStreamingMode ? "Cloud engine ready" : "Local engine ready";
+  if (st.status === "running") {
+    procErrorEl.hidden = true;
+    generateBtn.disabled = true;
+    cancelBtn.hidden = false;
+    engineDot.className = "status-dot busy";
+    engineText.textContent = st.stage || "Processing...";
+  } else if (st.status === "failed") {
+    procErrorEl.textContent = st.error || "Video processing failed.";
+    procErrorEl.hidden = false;
+    generateBtn.disabled = false;
+    cancelBtn.hidden = true;
+    cancelBtn.disabled = false;
+    engineDot.className = "status-dot err";
+    engineText.textContent = "Last job failed";
+    stopPolling();
+  } else {
+    procErrorEl.hidden = true;
+    generateBtn.disabled = false;
+    cancelBtn.hidden = true;
+    cancelBtn.disabled = false;
+    engineDot.className = "status-dot";
+    engineText.textContent = readyLabel;
+    renderGalleries(st.clips || []);
+    loadMemeStatus();
+    stopPolling();
+  }
+  updateOverview(st);
+}
+
 async function refreshStatus() {
   try {
     const res = await fetch("/api/status");
     const st = await res.json();
-    const pct = Math.round((st.progress || 0) * 100);
-
-    if (st.status !== "idle") {
-      procSection.hidden = false;
+    applyStatusSnapshot(st);
+    if (st.status === "running" && !pollTimer && !cloudStreamingMode) {
+      startPolling();
     }
-    procProgressEl.value = pct;
-    procStageEl.textContent = st.stage || st.status;
-    procMessageEl.textContent = `${st.message || st.status} (${pct}%)`;
-    procElapsedEl.textContent = `${st.elapsed_sec || 0}s`;
-    procClipsRatioEl.textContent = `${st.completed_clips || 0} / ${st.requested_clips || (st.clips ? st.clips.length : "Auto")}`;
-    renderStages(st.stage || "Preparing video", st.status);
-
-    procNoteEl.hidden = !st.selection_note;
-    procNoteEl.textContent = st.selection_note || "";
-
-    if (st.status === "running") {
-      procErrorEl.hidden = true;
-      generateBtn.disabled = true;
-      cancelBtn.hidden = false;
-      engineDot.className = "status-dot busy";
-      engineText.textContent = st.stage || "Processing...";
-      if (!pollTimer) startPolling();
-    } else if (st.status === "failed") {
-      procErrorEl.textContent = st.error || "Video processing failed.";
-      procErrorEl.hidden = false;
-      generateBtn.disabled = false;
-      cancelBtn.hidden = true;
-      cancelBtn.disabled = false;
-      engineDot.className = "status-dot err";
-      engineText.textContent = "Last job failed";
-      stopPolling();
-    } else if (st.status === "completed") {
-      procErrorEl.hidden = true;
-      generateBtn.disabled = false;
-      cancelBtn.hidden = true;
-      cancelBtn.disabled = false;
-      engineDot.className = "status-dot";
-      engineText.textContent = "Local engine ready";
-      renderGalleries(st.clips || []);
-      loadMemeStatus();
-      stopPolling();
-    } else {
-      procErrorEl.hidden = true;
-      generateBtn.disabled = false;
-      cancelBtn.hidden = true;
-      cancelBtn.disabled = false;
-      engineDot.className = "status-dot";
-      engineText.textContent = "Local engine ready";
-      renderGalleries(st.clips || []);
-      loadMemeStatus();
-      stopPolling();
-    }
-    updateOverview(st);
   } catch (_) {}
 }
 
@@ -822,6 +861,12 @@ form.addEventListener("submit", async (e) => {
   if (activeSourceMode === "youtube") {
     fd.append("youtube_url", ytVal);
   } else if (hasFile) {
+    if (cloudStreamingMode && fileInput.files[0].size > 4 * 1024 * 1024) {
+      procSection.hidden = false;
+      procErrorEl.textContent = "Cloud uploads via browser are capped at 4 MB per request on Vercel Hobby. Use a YouTube URL or a <= 4 MB video clip.";
+      procErrorEl.hidden = false;
+      return;
+    }
     fd.append("video_file", fileInput.files[0]);
   } else {
     fd.append("local_path", localPathInput.value.trim());
@@ -843,6 +888,9 @@ form.addEventListener("submit", async (e) => {
   fd.append("meme_intensity", memeIntensityEl.value);
   fd.append("meme_format", memeFormatEl.value);
   fd.append("meme_style", memeStyleEl.value);
+  if (cloudStreamingMode) {
+    fd.append("stream", "1");
+  }
 
   generateBtn.disabled = true;
   procSection.hidden = false;
@@ -853,9 +901,18 @@ form.addEventListener("submit", async (e) => {
 
   try {
     const res = await fetch("/api/generate", { method: "POST", body: fd });
-    const data = await res.json();
+    const ctype = (res.headers.get("content-type") || "").toLowerCase();
+    if (res.ok && ctype.includes("application/x-ndjson")) {
+      renderedClipsSig = "";
+      cancelBtn.hidden = false;
+      await window.clipzyConsumeNdjson(res, applyStatusSnapshot);
+      generateBtn.disabled = false;
+      cancelBtn.hidden = true;
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.detail || "Could not start job");
+      throw new Error(data.detail || `Could not start job (HTTP ${res.status})`);
     }
     renderedClipsSig = "";
     startPolling();
@@ -870,6 +927,10 @@ async function loadSystemInfo() {
   try {
     const res = await fetch("/api/system");
     const sys = await res.json();
+    cloudStreamingMode = Boolean(sys.cloud_streaming);
+    if (cloudStreamingMode && engineText.textContent === "Local engine ready") {
+      engineText.textContent = "Cloud engine ready";
+    }
 
     const rows = [
       ["Operating System", sys.os],

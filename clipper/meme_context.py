@@ -74,7 +74,11 @@ def _detect_facecam_smile_or_motion(video_path: Path, abs_time: float, layout_in
     if img is None:
         return False
     try:
-        smile_cas = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_smile.xml")
+        cascade_cls = getattr(cv2, "CascadeClassifier", None)
+        hc_dir = getattr(getattr(cv2, "data", None), "haarcascades", "")
+        if cascade_cls is None or not hc_dir:
+            return False
+        smile_cas = cascade_cls(str(Path(hc_dir) / "haarcascade_smile.xml"))
         smiles = smile_cas.detectMultiScale(img, scaleFactor=1.4, minNeighbors=12, minSize=(24, 24))
         return len(smiles) > 0
     except Exception:

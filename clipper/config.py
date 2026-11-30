@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -9,17 +10,32 @@ from typing import Optional
 from .advanced_editing import AdvancedSettings
 from .editing_job import cloud_enabled
 
+IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-ASSETS_DIR = PROJECT_ROOT / "assets"
+_DEFAULT_ASSETS_DIR = PROJECT_ROOT / "assets"
+ASSETS_DIR = (
+    _DEFAULT_ASSETS_DIR
+    if (_DEFAULT_ASSETS_DIR.exists() or not IS_VERCEL)
+    else (Path(tempfile.gettempdir()) / "clipzy_assets")
+)
 MEMES_DIR = ASSETS_DIR / "memes"
 SFX_DIR = ASSETS_DIR / "sfx"
 STATIC_DIR = PROJECT_ROOT / "static"
 
 # Final user-facing output folder for CLI mode (MP4 files only inside Project_NNN subfolders)
-DEFAULT_OUTPUT_ROOT = Path.home() / "Movies" / "AI_Viral_Clips"
+DEFAULT_OUTPUT_ROOT = (
+    Path(tempfile.gettempdir()) / "clipzy_outputs"
+    if IS_VERCEL
+    else (Path.home() / "Movies" / "AI_Viral_Clips")
+)
 
 # Internal working directory for logs, transcripts, caches, EDLs, and temp media
-DEFAULT_WORK_ROOT = PROJECT_ROOT / ".work"
+DEFAULT_WORK_ROOT = (
+    Path(tempfile.gettempdir()) / "clipzy_work"
+    if IS_VERCEL
+    else (PROJECT_ROOT / ".work")
+)
 
 # Development test outputs (never mixed with user output)
 TEST_OUTPUT_ROOT = PROJECT_ROOT / "tests" / "output"

@@ -31,6 +31,8 @@ def _load_font(size: int, needs_devanagari: bool, style: str = "gaming") -> Imag
             ("/System/Library/Fonts/Kohinoor.ttc", 2),
             ("/System/Library/Fonts/Supplemental/Devanagari Sangam MN.ttc", 1),
             ("/System/Library/Fonts/Supplemental/ITFDevanagari.ttc", 0),
+            ("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf", 0),
+            ("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf", 0),
         ]:
             if os.path.exists(fp):
                 try:
@@ -39,13 +41,22 @@ def _load_font(size: int, needs_devanagari: bool, style: str = "gaming") -> Imag
                     pass
 
     candidates = (
-        ["/System/Library/Fonts/HelveticaNeue.ttc", "/System/Library/Fonts/Supplemental/Arial Bold.ttf"]
+        [
+            "/System/Library/Fonts/HelveticaNeue.ttc",
+            "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+        ]
         if style == "minimal"
         else [
             "/System/Library/Fonts/Supplemental/Impact.ttf" if style == "bold" else "/System/Library/Fonts/Supplemental/Arial Black.ttf",
             "/System/Library/Fonts/Supplemental/Arial Black.ttf",
             "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
             "/System/Library/Fonts/HelveticaNeue.ttc",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
         ]
     )
     for fp in candidates:
