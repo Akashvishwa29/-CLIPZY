@@ -105,3 +105,10 @@ cd /Users/av/Codes/Cliper
 - Phase 2 wired retained MP4 drafts, local English/Hindi/Roman Hinglish templates, editing and regeneration into the shared Create Clips, Compare and Generated Clips gallery cards.
 - Phase 3 implemented a server-bound upload confirmation, Google resumable transfer, acknowledged-byte progress, pause/resume, quota and visibility handling, and file/channel duplicate protection.
 - Phase 4 completed Studio queue/history, the manual download and metadata-copy fallback, local copy removal, account controls, and setup documentation. The local dashboard was launched and checked with a controlled Create Clips MP4.
+
+## Clipzy AI V2
+
+- V2 Phase 0 audit and recovery checkpoint prepared. GitHub publication runs through the full regression gate. See [ROADMAP.md](ROADMAP.md) for architecture, feature status, gaps, and gates. Earlier Compare, Advanced Editing, and Studio progress remains applicable.
+- Recovery point before V2 documentation: Git commit `a0e08268eae2f47d4036cf1b893182d39203001d` and the verified-readable tracked-source archive `.work/recovery/clipzy-v2-phase-0-baseline.tar.gz`.
+- Baseline evidence includes decoded Create Clips and Compare exports with Advanced Editing on and off and a known silent visual event selected by the existing Create Clips pipeline.
+- Next V2 step: use existing selection, transcript, and render paths to support the four Phase 1 modes, with original synthetic fixtures covering the user-specified languages, topics, gameplay cues, and duplicates. Reconcile the separate master specification when available. Real-world validation remains pending authorized recordings and does not gate synthetic development.

@@ -1,0 +1,92 @@
+# Clipzy AI V2 roadmap
+
+This roadmap records the supplied V2 implementation brief and its Phase 0 inventory. The brief references a separate master specification that was unavailable in this session. Reconcile that specification here before treating the inventory as exhaustive. The existing Compare roadmap remains in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+
+## Phase 0 architecture and audit scope
+
+| Area | Existing implementation |
+| --- | --- |
+| Frontend | Vanilla HTML, CSS, and JavaScript in `static/`. The existing SPA serves Overview, Create Clips, Compare, Generated Clips, YouTube Studio, and Settings. |
+| Backend | FastAPI in `clipper/web.py`, with a separate Studio router and CLI. Local Create Clips and Compare have independent job state, status, cancellation, and MP4 endpoints. The Vercel container adds streamed progress and optional Blob copies. |
+| Persistence | Generated web media and analysis are session-local. Studio retains MP4s with draft/context/digest records in SQLite, with upload tracking in the same local library. OAuth and resumable upload URLs use macOS Keychain. Meme reuse history uses local JSON. |
+| Processing | FFmpeg/FFprobe and OpenCV handle ingest, proxies, detection, rendering, and validation. MLX Whisper and faster-whisper support local transcription. Pillow renders captions. Compare has its own matcher, layouts, and synchronization. Gemini, meme providers, and Blob are optional integrations. |
+
+## Feature inventory and gates
+
+Here, **WORKING** means implemented with existing evidence. See [TEST_REPORT.md](TEST_REPORT.md) for test provenance, current execution, and external limits. **PARTIALLY IMPLEMENTED** means a reusable path exists but leaves part of the requested capability open.
+
+### Phase 0 — Audit and recovery
+
+Audit the current application, classify every supplied feature, run the baseline suite, generate and inspect playable MP4s, and preserve a recoverable Git revision. Prioritize the gaps below without rebuilding existing functionality.
+
+### Phase 1 — Intelligent clipping
+
+| Feature | Status | Existing behavior or gap |
+| --- | --- | --- |
+| Smart Auto | PARTIALLY IMPLEMENTED | Automatic ranked highlights, quantity, and duration exist. A distinct V2 selection policy requires definition. Compare's Smart Auto layout is separate. |
+| Viral Moments | PARTIALLY IMPLEMENTED | Local highlight scores rank audio, speech, motion, cuts, and optional replay heatmaps. Scores are internal heuristics, with no evidence that they predict audience outcomes. A distinct mode is missing. |
+| Theme-Based Clipping and Story Mode | MISSING | Current Create output is one contiguous selected range per clip. Thematic grouping and an editable multi-segment timeline require dedicated behavior. |
+| Audio and visual highlight detection | WORKING | Full local analysis combines audio changes, local speech cues, visual motion, cuts, and dark-frame penalties. Replay analysis has a separate audio/heatmap-first path. |
+| Silent visual highlight ranking | WORKING | A controlled silent source with motion from 24–30 s produced an anchor at 28 s and an export containing the complete event. Accuracy on real silent gameplay remains unverified. |
+| Duplicate moment prevention | PARTIALLY IMPLEMENTED | Peak spacing and overlap rejection prevent reused source-time ranges within a job. Repeated content at disjoint times has no dedicated similarity check. |
+
+Retain the Phase 0 silent-event and standard-workflow evidence as regression baselines. Reuse the selector, transcript timestamps, and renderer for targeted improvements. Define theme/story segment selection before extending the timeline. The Phase 1 implementation gate uses original local synthetic fixtures, as authorized by the user. Cover English, Hindi, and Hinglish speech, related topics separated in time, speech pauses and audio excitement, gameplay-like motion and scene changes, silent visual events, simulated facecam, and duplicate and unrelated moments. Exercise all four modes through the normal generation path and measure selected segments, duration, and MP4 decode. Real-world quality validation remains pending suitable recordings and rights confirmation.
+
+### Phase 2 — Advanced editing
+
+| Feature | Status | Existing behavior or gap |
+| --- | --- | --- |
+| Independent advanced editing and disabled-effect controls | WORKING | Create and Compare already have default-off controls and local-only operation. Retest both states as editing paths change. |
+| Word-level cutting and smart hooks | PARTIALLY IMPLEMENTED | Source ranges snap to speech and may use scene boundaries. Internal word-level editing and evidence-backed hook selection need coverage. |
+| Hindi and Roman Hinglish | WORKING | Local transcription and transliteration exist. Verify Hindi audio, Roman output, and gaming-term preservation with approved samples. |
+| Dynamic facecam | PARTIALLY IMPLEMENTED | Facecam detection and reframing exist. Validate moving and switching facecam behavior before adding controls. |
+| Contextual memes, smart zoom, and audio processing | WORKING | Shared local effects, optional provider ranking, duration-scaled budgets, zooms, and audio processing exist. Disabled effects must skip execution. Live licensed provider behavior is **UNVERIFIED**. |
+
+### Phase 3 — Automatic quality review
+
+| Feature | Status | Existing behavior or gap |
+| --- | --- | --- |
+| FFmpeg/FFprobe validation and audio checks | PARTIALLY IMPLEMENTED | Existing render validators, audio measurements, and decode tests cover parts of the gate. Reuse them for a consistent report. |
+| Black frames, caption timing, and contact sheets | MISSING | Analysis uses dark-frame signals and caption rendering consumes timed cues. A final-output review that checks these measurements and produces contact sheets is absent. |
+| Bounded repair and quality reports | PARTIALLY IMPLEMENTED | Encoding fallback, recovery, and advanced diagnostics exist. Defect-specific bounded repair and consistent measured reports are missing. |
+
+Validate at least five fixtures spanning valid and intentional defects, and record measured results for every fixture.
+
+### Phase 4 — Channel management
+
+| Feature | Status | Existing behavior or gap |
+| --- | --- | --- |
+| Secure OAuth and channel selection | PARTIALLY IMPLEMENTED | Desktop OAuth, Keychain, and channel verification exist. A single active credential per desktop client and a single-channel UI leave multi-account selection incomplete. |
+| Multiple accounts and independent channel profiles | MISSING | Extend existing Studio persistence and isolate tokens, drafts, uploads, and preferences by stable channel ID. |
+| Channel-specific watermark and branding preview | MISSING | Reuse the existing preview and render paths. Verify branding in actual exports. |
+
+Pass account isolation tests and watermark render checks. Live authorization is **BLOCKED** without account participation. Actual uploads always require explicit review and approval. Verify official YouTube quota costs and restrictions before changes, protect upload capacity, and preserve the Studio manual fallback.
+
+### Phase 5 — Trend Radar
+
+**MISSING** — permitted live sources, gaming/GTA/movies/news/memes/custom topics, historical snapshots, opportunity and confidence scoring, competition estimates, tailored recommendations, “What Should I Post Today?”, source health, quota protection, and caching.
+
+Check current official Google Trends access first. Use permitted RSS or other supported free sources as appropriate. Retrieve actual data from at least two permitted free sources when available. Label each result as live, cached, estimated, or fixture and disclose score inputs.
+
+### Phase 6 — Planner and analytics
+
+**MISSING** — content calendar, saved ideas, channel-wise plans, posting limits, optional reminders, actual YouTube channel analytics, and performance recommendations. Existing Studio upload history tracks uploads and processing. Add planner persistence and channel-scoped analytics only after channel isolation is in place. Test persistence and attribution and explicitly identify missing metrics.
+
+### Phase 7 — Long highlight videos
+
+**MISSING** — optional horizontal compilation, chapters, and captions. Reuse established processing and validate an actual decoded horizontal MP4 alongside existing vertical Shorts regressions.
+
+### Phase 8 — Optional Instagram
+
+**MISSING** — Instagram publishing. Account eligibility and official access are **UNVERIFIED**. Check official account type requirements and permissions before implementation. Preserve manual MP4 export and user-initiated review.
+
+## Existing issues and priorities
+
+1. **BROKEN for literal false values in cloud detection** — `clipper/config.py` and `clipper/cloud_blob.py` interpret any nonempty `VERCEL` value as true, including `0`. `Dockerfile.vercel` uses `VERCEL=0` during asset preparation. Verify container effects separately before a scoped repair.
+2. **PARTIALLY IMPLEMENTED cloud Compare upload limit** — the UI describes a combined cap but checks each file independently. The current V2 plan keeps local generation and the existing cloud path in regression scope.
+3. **Duplicate implementation risk** — existing clip selection, effect budgets, Studio approvals, SQLite storage, and MP4 validators are starting points for V2. Existing validators differ in purpose today. Compare their contracts before consolidating them.
+4. **Pending specification reconciliation** — merge the referenced master specification once it is visible. Continue from the supplied phased brief and explicit synthetic fixture requirements where behavior is defined.
+
+## Final acceptance
+
+Preserve working Create Clips, Compare, and Studio. Deliver playable MP4s, intelligent clipping, optional advanced editing, measured technical review, evidence-based trends, secure channel isolation, optional branding, and manual review before publishing. Keep local files usable without premium subscriptions and avoid required paid services.
