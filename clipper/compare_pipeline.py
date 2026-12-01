@@ -16,6 +16,7 @@ from .captions import CaptionCue
 from .compare_ai import analyze_matched_pair_differences, build_comparison_captions
 from .compare_analyze import VALID_COMPARE_CATEGORY_IDS, analyze_compare_source
 from .compare_match import MatchedComparePair, match_comparison_pairs
+from .quality_review import review_mp4
 from .compare_render import (
     VALID_COMPARE_AUDIO_MODES,
     VALID_COMPARE_LAYOUTS,
@@ -494,6 +495,12 @@ def run_compare_pipeline(
             completed_clips=len(rendered),
             requested_clips=len(pairs),
         )
+        quality = review_mp4(
+            out_mp4, clip_work, width=profile.output_width, height=profile.output_height,
+            fps=profile.fps, expected_duration=pair.duration,
+            caption_times=((cue.start, cue.end) for cue in cues or []),
+            intentional_silence=r_res.audio_source_used == "muted",
+        )
         if not _is_valid_compare_mp4(out_mp4):
             raise RuntimeError(f"Exported comparison clip failed MP4 validation: {out_name}")
         validation = None
@@ -532,6 +539,7 @@ def run_compare_pipeline(
             "layout": r_res.layout,
             "audio_source_used": r_res.audio_source_used,
             "captions_rendered": r_res.captions_rendered,
+            "quality_review": quality,
             "memes_rendered": r_res.memes_rendered,
             "sfx_rendered": r_res.sfx_rendered,
             "clip_type": "comparison",

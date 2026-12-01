@@ -46,6 +46,7 @@ from .ingest import (
     probe_local_video,
     probe_youtube_metadata,
 )
+from .quality_review import review_mp4, saved_quality_summary
 from .render import render_vertical_clip
 from .transcribe import (
     TranscriptionResult,
@@ -377,6 +378,13 @@ def _render_single_clip(
         graphic_window=graphic_window,
     )
 
+    _emit_status(on_status, base_pct + 0.20 / max(1, total_clips), f"Reviewing {clip.clip_id}.mp4",
+                 stage="Validating output", completed_clips=completed_so_far, requested_clips=total_clips)
+    quality = review_mp4(
+        out_mp4, clip_work, width=profile.output_width, height=profile.output_height,
+        fps=profile.fps, expected_duration=clip.duration,
+        caption_times=((cue.start, cue.end) for cue in cues), intentional_silence=not has_audio,
+    )
     validation = None
     if advanced:
         if advanced.audio_enhancement:
@@ -449,6 +457,7 @@ def _render_single_clip(
         "meme_attributions": meme_attributions,
         "sfx_count": len(sfx_events),
         "edl_path": str(edl_path),
+        "quality_review": quality,
         "resolution": f"{profile.output_width}x{profile.output_height}",
     }
 
@@ -833,6 +842,7 @@ def run_local_pipeline(
                             "sfx_count": len(edl_prev.get("sfx_events", [])),
                             "edl_path": str(edl_file),
                             "resolution": edl_prev.get("output_resolution", f"{profile.output_width}x{profile.output_height}"),
+                            "quality_review": saved_quality_summary(clip_work),
                             "recovered": True,
                         }
                     )

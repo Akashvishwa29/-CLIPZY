@@ -47,9 +47,9 @@ Retain the Phase 0 silent-event and standard-workflow evidence as regression bas
 
 | Feature | Status | Existing behavior or gap |
 | --- | --- | --- |
-| FFmpeg/FFprobe validation and audio checks | PARTIALLY IMPLEMENTED | Existing render validators, audio measurements, and decode tests cover parts of the gate. Reuse them for a consistent report. |
-| Black frames, caption timing, and contact sheets | MISSING | Analysis uses dark-frame signals and caption rendering consumes timed cues. A final-output review that checks these measurements and produces contact sheets is absent. |
-| Bounded repair and quality reports | PARTIALLY IMPLEMENTED | Encoding fallback, recovery, and advanced diagnostics exist. Defect-specific bounded repair and consistent measured reports are missing. |
+| FFmpeg/FFprobe validation and audio checks | WORKING | Create Clips and Compare measure delivered streams, full decode, low-audio intervals, and digital sample peak. |
+| Black frames, caption timing, and contact sheets | WORKING | Reports include detected black intervals and ordering, overlap, and bounds of planned caption cues. A private contact sheet samples six frames. Burned caption placement and text recognition remain manual checks. |
+| Bounded repair and quality reports | WORKING | Compatible delivery-format defects get one local corrective encode. A verified candidate replaces the original atomically. Content defects are reported for review. |
 
 Validate at least five fixtures spanning valid and intentional defects, and record measured results for every fixture.
 

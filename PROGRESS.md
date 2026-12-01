@@ -133,3 +133,10 @@ cd /Users/av/Codes/Cliper
 - Create Clips Advanced AI Editing now exposes independent, default-off Word-boundary cuts and Spoken hooks. They use local word timestamps, preserve clip length and anchor context, and skip unsupported changes. The Compare form remains unchanged.
 - Advanced Smart Reframing follows a reliable, single detected corner-facecam switch. This uses the existing renderer and remains opt-in through the advanced master switch. Existing audio cleanup, captions, contextual memes, zooms, and preset limits retain their original controls.
 - Controlled Phase 2 coverage passes for the implemented cut and facecam paths. Internal word removal, continuous corner tracking, accurate multilingual recognition on real recordings, and live provider behavior remain unverified. Phase 3 is next in [ROADMAP.md](ROADMAP.md).
+
+### V2 Phase 3 — automatic export quality review
+
+- Phase 2 was synced at `7abceeb4f25ed5c6c474fbc97cd2c4260999a512` with all 62 tests passing.
+- Create Clips and Compare automatically review the rendered MP4. The shared gallery card exposes an expandable Quality review summary. Detailed measured ranges, format data, caption timing counts, and the contact sheet stay in the local job work directory.
+- A decodable export with a compatible format defect gets one correction attempt. The correction must decode and retain duration before replacing the existing MP4. Black frames, unexpected silence, and invalid planned caption timing remain findings for review.
+- Six original fixtures verify clean media, black frames, silence, invalid planned captions, wrong frame rate, and an unreadable file. The live local site on port 8768 displayed both an actionable warning and a passed review from real outputs. The review measures the rendered media and the planned caption clock. It does not judge speech quality, semantic content, or burned text via OCR.

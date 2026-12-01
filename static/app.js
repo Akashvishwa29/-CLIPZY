@@ -6,6 +6,7 @@ const STAGES = [
   "Generating captions",
   "Adding effects",
   "Rendering MP4",
+  "Validating output",
   "Completed",
 ];
 
@@ -546,7 +547,43 @@ function buildClipCard(clip) {
     });
     actions.append(review);
   }
-  body.append(title, sub, actions);
+  body.append(title, sub);
+  if (clip.quality_review) {
+    const { status, warnings, repair, metrics } = clip.quality_review;
+    const review = document.createElement("details");
+    review.className = "clip-sub";
+    const summary = document.createElement("summary");
+    const label = status === "passed" ? "Passed" : status === "needs_review" ? "Check suggested" : "Unavailable";
+    summary.textContent = `Quality review · ${label}`;
+    review.append(summary);
+    if (repair === "succeeded" || repair === "failed") {
+      const note = document.createElement("p");
+      note.textContent = repair === "succeeded" ? "Export format corrected." : "Export format could not be corrected.";
+      review.append(note);
+    }
+    if (metrics) {
+      const measured = document.createElement("p");
+      const values = [
+        `${metrics.black_seconds}s black`,
+        `${metrics.silent_seconds}s low audio`,
+        `${metrics.invalid_caption_cues} invalid planned caption cues`,
+      ];
+      if (metrics.peak_dbfs !== null) values.push(`peak ${metrics.peak_dbfs} dBFS`);
+      measured.textContent = values.join(" · ");
+      review.append(measured);
+    }
+    if (warnings.length) {
+      const list = document.createElement("ul");
+      for (const warning of warnings) {
+        const item = document.createElement("li");
+        item.textContent = warning;
+        list.append(item);
+      }
+      review.append(list);
+    }
+    body.append(review);
+  }
+  body.append(actions);
   card.append(frame, body);
   return card;
 }
