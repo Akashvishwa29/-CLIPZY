@@ -7,6 +7,7 @@ import logging
 import sys
 from pathlib import Path
 
+from .config import CLIPPING_MODES, JobOptions
 from .env_probe import probe_summary_dict
 from .pipeline import run_url_or_local_pipeline
 
@@ -20,6 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--low-resource", action="store_true", help="Use smaller Whisper model, reduced analysis res, and 720x1280 export")
     parser.add_argument("--language", choices=["auto", "en", "hi", "hinglish"], default="auto", help="Caption transcription language mode")
     parser.add_argument("--max-clips", type=int, default=None, help="Optional cap on number of generated clips")
+    parser.add_argument("--clipping-mode", choices=CLIPPING_MODES, default="smart_auto")
     parser.add_argument("--output-dir", type=Path, default=None, help="Custom output folder for generated MP4 files")
     parser.add_argument("--cpu-encode", action="store_true", help="Force libx264 CPU encoding instead of VideoToolbox")
     args = parser.parse_args(argv)
@@ -44,8 +46,7 @@ def main(argv: list[str] | None = None) -> int:
         source=args.video,
         output_dir=args.output_dir,
         low_resource=args.low_resource,
-        language=args.language,
-        max_clips=args.max_clips,
+        options=JobOptions(clip_count=args.max_clips, caption_language=args.language, clipping_mode=args.clipping_mode),
         force_cpu_encoder=args.cpu_encode,
     )
     print(json.dumps(result, indent=2))

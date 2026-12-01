@@ -31,8 +31,8 @@ def _run_web_job(client: TestClient, out_dir: Path, payload: dict, timeout_sec: 
     out_dir.mkdir(parents=True, exist_ok=True)
     r = client.post("/api/generate", data=payload)
     assert r.status_code == 200, f"Failed to start job: {r.text}"
-    deadline = time.time() + timeout_sec
-    while time.time() < deadline:
+    deadline = time.monotonic() + timeout_sec
+    while time.monotonic() < deadline:
         st = client.get("/api/status").json()
         if st["status"] in ("completed", "failed"):
             return st

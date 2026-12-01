@@ -39,9 +39,9 @@ def test_phase4_web_ui_and_local_workflow():
     assert r_start.json()["status"] == "started"
 
     # Poll /api/status until completed (timeout 90s)
-    deadline = time.time() + 90.0
+    deadline = time.monotonic() + 90.0
     final_st = None
-    while time.time() < deadline:
+    while time.monotonic() < deadline:
         st = client.get("/api/status").json()
         if st["status"] in ("completed", "failed"):
             final_st = st

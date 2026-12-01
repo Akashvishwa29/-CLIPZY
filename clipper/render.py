@@ -266,6 +266,10 @@ def render_vertical_clip(
         cmd += [
             "-t",
             f"{dur:.3f}",
+            "-r",
+            str(profile.fps),
+            "-fps_mode",
+            "cfr",
             *encoder_args(
                 use_encoder,
                 bitrate=profile.video_bitrate,

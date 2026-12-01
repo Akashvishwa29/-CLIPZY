@@ -60,6 +60,7 @@ VALID_MEME_SOURCES = {"auto", "vlipsy", "giphy", "local", "kapwing"}
 VALID_MEME_INTENSITIES = {"off", "low", "medium", "high"}
 VALID_MEME_FORMATS = {"auto", "video", "gif", "overlay", "cutaway"}
 VALID_MEME_STYLES = {"auto", "funny", "gaming", "hinglish", "shock", "fail", "savage", "reaction"}
+CLIPPING_MODES = ("smart_auto", "viral_moments")
 
 
 @dataclass
@@ -84,8 +85,11 @@ class JobOptions:
     advanced_editing_enabled: bool = False
     processing_mode: str = "local"
     advanced: AdvancedSettings = field(default_factory=AdvancedSettings)
+    clipping_mode: str = "smart_auto"
 
     def validate(self) -> "JobOptions":
+        if self.clipping_mode not in CLIPPING_MODES:
+            raise ValueError("Unsupported clipping mode.")
         if self.advanced_editing_enabled:
             self.advanced.validate()
         if self.processing_mode not in ("local", "hybrid"):

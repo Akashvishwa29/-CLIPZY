@@ -553,11 +553,15 @@ def _run_long_youtube_audio_first(
             target_duration=options.clip_duration,
             automatic_duration=options.automatic_duration,
             scene_aware=options.advanced_editing_enabled,
+            clipping_mode=options.clipping_mode,
         )
         state["selection_note"] = sel_note
         _write_json(job_work / "selected_clips.json", [c.to_dict() for c in selected])
         if not selected:
-            raise RuntimeError("No valid highlight clips could be extracted from this video.")
+            raise RuntimeError(
+                sel_note if options.clipping_mode != "smart_auto" and sel_note
+                else "No valid highlight clips could be extracted from this video."
+            )
 
         full_wav_arr = load_wav_float32(wav_path)
         history = MemeHistoryStore()
@@ -741,12 +745,16 @@ def run_local_pipeline(
             target_duration=opts.clip_duration,
             automatic_duration=opts.automatic_duration,
             scene_aware=opts.advanced_editing_enabled,
+            clipping_mode=opts.clipping_mode,
         )
         state["selection_note"] = sel_note
         _write_json(job_work / "selected_clips.json", [c.to_dict() for c in selected])
 
         if not selected:
-            raise RuntimeError("No valid highlight clips could be extracted from this video.")
+            raise RuntimeError(
+                sel_note if opts.clipping_mode != "smart_auto" and sel_note
+                else "No valid highlight clips could be extracted from this video."
+            )
 
         history = MemeHistoryStore()
         history.reset_project_session()

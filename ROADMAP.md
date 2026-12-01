@@ -23,8 +23,8 @@ Audit the current application, classify every supplied feature, run the baseline
 
 | Feature | Status | Existing behavior or gap |
 | --- | --- | --- |
-| Smart Auto | PARTIALLY IMPLEMENTED | Automatic ranked highlights, quantity, and duration exist. A distinct V2 selection policy requires definition. Compare's Smart Auto layout is separate. |
-| Viral Moments | PARTIALLY IMPLEMENTED | Local highlight scores rank audio, speech, motion, cuts, and optional replay heatmaps. Scores are internal heuristics, with no evidence that they predict audience outcomes. A distinct mode is missing. |
+| Smart Auto | WORKING | The named default in Create Clips preserves the original ranked highlight, quantity, and duration behavior. |
+| Viral Moments | WORKING | The opt-in mode prioritizes strong measured audio, speech, visual, or replay cues. Spectral flatness alone cannot qualify a silent moment. Audience performance is unverified. |
 | Theme-Based Clipping and Story Mode | MISSING | Current Create output is one contiguous selected range per clip. Thematic grouping and an editable multi-segment timeline require dedicated behavior. |
 | Audio and visual highlight detection | WORKING | Full local analysis combines audio changes, local speech cues, visual motion, cuts, and dark-frame penalties. Replay analysis has a separate audio/heatmap-first path. |
 | Silent visual highlight ranking | WORKING | A controlled silent source with motion from 24–30 s produced an anchor at 28 s and an export containing the complete event. Accuracy on real silent gameplay remains unverified. |

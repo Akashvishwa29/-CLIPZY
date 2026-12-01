@@ -112,3 +112,10 @@ cd /Users/av/Codes/Cliper
 - Recovery point before V2 documentation: Git commit `a0e08268eae2f47d4036cf1b893182d39203001d` and the verified-readable tracked-source archive `.work/recovery/clipzy-v2-phase-0-baseline.tar.gz`.
 - Baseline evidence includes decoded Create Clips and Compare exports with Advanced Editing on and off and a known silent visual event selected by the existing Create Clips pipeline.
 - Next V2 step: use existing selection, transcript, and render paths to support the four Phase 1 modes, with original synthetic fixtures covering the user-specified languages, topics, gameplay cues, and duplicates. Reconcile the separate master specification when available. Real-world validation remains pending authorized recordings and does not gate synthetic development.
+
+### V2 Phase 1 checkpoint — initial clipping modes
+
+- Phase 0 passed all 50 full-suite tests and Gitleaks on retry, and GitHub verified checkpoint `e232640b3d97216433ef25c55719dd4d48ab1111`.
+- Smart Auto preserves the original Create Clips selection behavior. Viral Moments adds an opt-in local evidence ranking while using the existing boundaries, overlap prevention, and renderer. Both modes are wired through the existing UI, API, and CLI.
+- Phase 1 remains in progress. Theme-Based needs selection of related speech separated in source time and rendered with remapped timestamps. Story Mode needs evidence-backed chronological beats and duration constraints. Content-level duplicate prevention across disjoint ranges is pending. Keep current source-time overlap prevention.
+- Retain silent-motion and multilingual fixtures as gates. For multi-segment work, inspect `SelectedClip`, both Create Clips pipeline paths, and `_render_single_clip`. Verify the segment list, captions, duration, audio, and render recovery against the actual output. Reconcile with the separately referenced master specification when available. Keep real-footage validation pending.

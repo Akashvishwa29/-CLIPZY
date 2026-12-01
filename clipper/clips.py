@@ -115,6 +115,7 @@ def select_clips_with_report(
     automatic_duration: bool = True,
     min_score: float = 38.0,
     scene_aware: bool = False,
+    clipping_mode: str = "smart_auto",
 ) -> Tuple[List[SelectedClip], str]:
     """
     Pick non-overlapping clips matching requested quantity and duration.
@@ -126,6 +127,23 @@ def select_clips_with_report(
     all_words: List[WordTimestamp] = [w for seg in transcript.segments for w in seg.words]
     sorted_cands = sorted(candidates, key=lambda c: c.score, reverse=True)
     notes: List[str] = []
+    if clipping_mode == "viral_moments":
+        def strength(candidate: HighlightCandidate) -> float:
+            signals = candidate.signals
+            # Spectral flatness can score highly even when the audio is effectively silent.
+            audible_hype = signals.get("vocal_hype", 0.0) if signals.get("audio_energy", 0.0) >= 0.05 else 0.0
+            return max(
+                audible_hype, signals.get("audio_jump", 0.0), signals.get("visual_motion", 0.0),
+                signals.get("speech_excitement", 0.0), signals.get("heatmap", 0.0),
+            )
+
+        sorted_cands = sorted(
+            (candidate for candidate in sorted_cands if strength(candidate) >= 0.2),
+            key=strength,
+            reverse=True,
+        )
+        if not sorted_cands:
+            return [], "No pronounced audio, motion, speech, or replay signal was found."
 
     if automatic_duration:
         min_dur, max_dur, tgt_dur, strict_t = CLIP_MIN_SEC, CLIP_MAX_SEC, CLIP_TARGET_SEC, None

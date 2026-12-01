@@ -273,9 +273,9 @@ def test_web_meme_endpoints_and_generation(tmp_path: Path):
     )
     assert start.status_code == 200
 
-    deadline = time.time() + 180.0
+    deadline = time.monotonic() + 180.0
     final_st = None
-    while time.time() < deadline:
+    while time.monotonic() < deadline:
         st = client.get("/api/status").json()
         if st["status"] in ("completed", "failed"):
             final_st = st

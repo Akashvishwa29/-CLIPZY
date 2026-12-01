@@ -879,6 +879,7 @@ form.addEventListener("submit", async (e) => {
   fd.append("caption_language", captionLangEl.value);
   fd.append("caption_style", captionStyleEl.value);
   fd.append("editing_style", editingStyleEl.value);
+  fd.append("clipping_mode", document.getElementById("clipping_mode").value);
   fd.append("output_resolution", resolved.outputResolution);
   fd.append("enable_captions", String(enCaptionsEl.checked));
   fd.append("enable_memes", String(enMemesEl.checked));
