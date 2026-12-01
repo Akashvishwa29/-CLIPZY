@@ -20,7 +20,8 @@ secrets.local.*
 .git-credentials
 id_rsa
 id_ed25519
-cookies.txt
+*cookies*.txt
+*.cookies
 
 # Virtual environments, dependencies and build artifacts
 .venv/

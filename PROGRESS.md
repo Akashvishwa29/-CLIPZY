@@ -164,3 +164,9 @@ cd /Users/av/Codes/Cliper
 - Added channel watermark placement, width, opacity, preview and removal. Verified local browser changes with a fixture profile and decoded branded exports. Corrected the channel analytics authorization call and checked output isolation under mock transport.
 - Cached native MLX Small is preferred for explicit Hindi/Hinglish on eligible Macs. A shared fix preserves correct word-end timing when the recognizer omits the end value. The actual synthetic phrases still contain recognition errors.
 - Handover: open `/Users/av/Codes/Cliper` on `main` and consult the final audit table in ROADMAP.md and the evidence in TEST_REPORT.md. Pending verification requires the separate 22-section specification, user-authorized YouTube or Instagram access, or authorized language/footage samples. Avoid repeating completed phases. No live publishing was performed.
+
+### YouTube URL retrieval and local fallback
+
+- Confirmed the installed, macOS-pinned, and Vercel-pinned yt-dlp version was already `2026.11.23`, the current stable release. Vercel continues to make anonymous requests for permitted URLs. Bot verification, account requirements and provider restrictions have separate messages. The downloader ignores ambient config and plugins, and section retrieval stops on access denials.
+- Create Clips and Compare link to official YouTube Studio for browser sign-in and permitted exports of the user's own uploads. Both use their existing Upload Video paths to process authorized MP4 files on the Mac. Personal browser cookies stay outside Clipzy and common cookie-export names are excluded from Git and Vercel.
+- The cloud error path was checked with a local cloud-mode fixture. Live Vercel and account sign-in were outside that fixture. For post-deploy validation, use an explicitly authorized source and confirm the resulting cloud response and the local MP4 fallback.

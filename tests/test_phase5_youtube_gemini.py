@@ -39,7 +39,7 @@ def test_youtube_retrieval_failure_reports_actual_error():
         m_run.return_value.returncode = 1
         m_run.return_value.stdout = ""
         m_run.return_value.stderr = "ERROR: [youtube] badid: Video unavailable"
-        with pytest.raises(RuntimeError, match="Video unavailable"):
+        with pytest.raises(RuntimeError, match="this video is unavailable"):
             probe_youtube_metadata("https://www.youtube.com/watch?v=badid12345")
 
 

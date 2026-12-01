@@ -23,5 +23,7 @@ exports
 *.log
 .env
 .env.*
+*cookies*.txt
+*.cookies
 .vercel
 .DS_Store

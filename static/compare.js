@@ -92,8 +92,10 @@
     const titleEl = document.getElementById(`cmp-title-${tag}`);
     const infoEl = document.getElementById(`cmp-info-${tag}`);
     const previewEl = document.getElementById(`cmp-preview-${tag}`);
+    let youtubeProbe;
 
     function setTab(mode) {
+      if (slotMode[tag] !== mode && mode === "youtube") youtubeProbe = undefined;
       slotMode[tag] = mode;
       const isYt = mode === "youtube";
       tabYt.setAttribute("aria-selected", String(isYt));
@@ -116,6 +118,9 @@
     }
 
     async function probeRemoteOrPath({ youtubeUrl = "", localPath = "" }) {
+      const isCurrent = () => youtubeUrl
+        ? slotMode[tag] === "youtube" && urlEl.value.trim() === youtubeUrl
+        : slotMode[tag] === "upload" && pathEl.value === localPath;
       errEl.hidden = true;
       statusEl.textContent = "Checking metadata...";
       const fd = new FormData();
@@ -124,7 +129,15 @@
       try {
         const res = await fetch("/api/compare/probe", { method: "POST", body: fd });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Could not probe source");
+        if (!res.ok) {
+          if (isCurrent()) {
+            statusEl.textContent = "Source error";
+            errEl.textContent = data.detail || "Could not probe source";
+            errEl.hidden = false;
+          }
+          return ["bot_verification", "authentication_required", "restricted", "unavailable"].includes(data.code);
+        }
+        if (!isCurrent()) return false;
         statusEl.textContent = data.status;
         titleEl.textContent = data.title || "—";
         const durTxt = data.duration ? `${Math.round(data.duration)}s` : "—";
@@ -136,10 +149,22 @@
           previewEl.hidden = true;
         }
       } catch (err) {
-        statusEl.textContent = "Source error";
-        errEl.textContent = err.message;
-        errEl.hidden = false;
+        if (isCurrent()) {
+          statusEl.textContent = "Source error";
+          errEl.textContent = err.message;
+          errEl.hidden = false;
+        }
       }
+      return false;
+    }
+
+    function checkYouTube() {
+      const url = urlEl.value.trim();
+      if (slotMode[tag] !== "youtube" || !url) return false;
+      if (youtubeProbe?.url !== url) {
+        youtubeProbe = { url, blocked: probeRemoteOrPath({ youtubeUrl: url }) };
+      }
+      return youtubeProbe.blocked;
     }
 
     function loadUploadedFile(file) {
@@ -162,9 +187,11 @@
     tabUp.addEventListener("click", () => setTab("upload"));
 
     urlEl.addEventListener("change", () => {
-      const v = urlEl.value.trim();
-      if (v) probeRemoteOrPath({ youtubeUrl: v });
-      else resetMeta();
+      if (urlEl.value.trim()) checkYouTube();
+      else {
+        youtubeProbe = undefined;
+        resetMeta();
+      }
     });
 
     pasteEl.addEventListener("click", async () => {
@@ -172,7 +199,7 @@
         const txt = await navigator.clipboard.readText();
         if (txt) {
           urlEl.value = txt.trim();
-          probeRemoteOrPath({ youtubeUrl: urlEl.value });
+          checkYouTube();
         }
       } catch {
         errEl.textContent = "Clipboard read blocked; paste with Cmd+V.";
@@ -182,6 +209,7 @@
 
     clearEl.addEventListener("click", () => {
       urlEl.value = "";
+      youtubeProbe = undefined;
       errEl.hidden = true;
       resetMeta();
     });
@@ -228,7 +256,7 @@
       }
     });
 
-    return { urlEl, fileEl, pathEl, errEl };
+    return { urlEl, fileEl, pathEl, errEl, checkYouTube };
   }
 
   const slotA = setupSlot("a");
@@ -512,6 +540,7 @@
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (generateBtn.disabled) return;
     procErrEl.hidden = true;
     procNoteEl.hidden = true;
 
@@ -542,13 +571,21 @@
       return;
     }
 
+    const sourceSelection = () => [slotMode.a, slotA.urlEl.value, slotMode.b, slotB.urlEl.value];
+    const sources = sourceSelection();
+    generateBtn.disabled = true;
+    const blocked = await Promise.all([slotA.checkYouTube(), slotB.checkYouTube()]);
+    generateBtn.disabled = false;
+    const currentSources = sourceSelection();
+    if (blocked.some(Boolean) || sources.some((value, index) => value !== currentSources[index])) return;
+
     const isCloud = Boolean(window.clipzyCloudMode && window.clipzyCloudMode());
     const fA = slotA.fileEl.files && slotA.fileEl.files[0];
     const fB = slotB.fileEl.files && slotB.fileEl.files[0];
     const sizeA = slotMode.a === "upload" && fA ? fA.size : 0;
     const sizeB = slotMode.b === "upload" && fB ? fB.size : 0;
     if (isCloud && sizeA + sizeB > 4 * 1024 * 1024) {
-      const msg = "Cloud uploads are limited to 4 MB combined per request on Vercel Hobby. Use YouTube URLs or smaller clips.";
+      const msg = "Cloud uploads are limited to 4 MB combined. Open Clipzy on your Mac with ./run_mac.sh for larger files.";
       if (sizeA >= sizeB && sizeA > 0) {
         slotA.errEl.textContent = msg;
         slotA.errEl.hidden = false;

@@ -34,7 +34,8 @@ def test_phase4_web_ui_and_local_workflow():
     assert r_bad.status_code == 400
 
     # 3. Trigger real local pipeline via /api/generate
-    r_start = client.post("/api/generate", data={"local_path": str(src_video)})
+    with src_video.open("rb") as source:
+        r_start = client.post("/api/generate", files={"video_file": (src_video.name, source, "video/mp4")})
     assert r_start.status_code == 200
     assert r_start.json()["status"] == "started"
 

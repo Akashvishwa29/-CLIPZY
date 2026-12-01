@@ -62,21 +62,22 @@ def test_phase3_compare_routes_probe_and_generation(tmp_path: Path):
     ).status_code == 400
 
     # 4. Run real Compare Web job (1 clip x 20 seconds)
-    start = client.post(
-        "/api/compare/generate",
-        data={
-            "local_path_a": str(vid_a),
-            "local_path_b": str(vid_b),
-            "game_a": "GTA V",
-            "game_b": "GTA VI",
-            "clip_count": "1",
-            "clip_duration": "20",
-            "automatic_duration": "false",
-            "caption_language": "hinglish",
-            "output_resolution": "720p",
-            "low_resource": "true",
-        },
-    )
+    with vid_b.open("rb") as source:
+        start = client.post(
+            "/api/compare/generate",
+            files={"video_file_b": (vid_b.name, source, "video/mp4")},
+            data={
+                "local_path_a": str(vid_a),
+                "game_a": "GTA V",
+                "game_b": "GTA VI",
+                "clip_count": "1",
+                "clip_duration": "20",
+                "automatic_duration": "false",
+                "caption_language": "hinglish",
+                "output_resolution": "720p",
+                "low_resource": "true",
+            },
+        )
     assert start.status_code == 200, start.text
     eff = start.json()["effective_settings"]
     assert eff["clip_count"] == 1

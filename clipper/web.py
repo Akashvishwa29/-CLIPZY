@@ -35,7 +35,7 @@ from .compare_pipeline import CompareJobOptions, run_compare_pipeline
 from .advanced_editing import PRESETS, AdvancedSettings
 from .config import DEFAULT_WORK_ROOT, STATIC_DIR, JobOptions, SUPPORTED_VIDEO_EXTS
 from .env_probe import probe_environment
-from .ingest import JobCancelled, probe_local_video, probe_youtube_metadata, validate_youtube_url
+from .ingest import JobCancelled, YouTubeRetrievalError, probe_local_video, probe_youtube_metadata, validate_youtube_url
 from .meme_history import MemeHistoryStore
 from .meme_providers import get_provider_statuses
 from .pipeline import run_local_pipeline, run_url_or_local_pipeline
@@ -722,6 +722,8 @@ def compare_probe_source(
                 "status": "Ready (YouTube verified)",
                 "preview_url": "",
             }
+        except YouTubeRetrievalError as exc:
+            return JSONResponse({"detail": str(exc), "code": exc.code}, status_code=400)
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     raise HTTPException(status_code=400, detail="Provide a YouTube URL or local file path.")

@@ -33,7 +33,11 @@ The installer creates a `.venv` and installs the Python dependencies. The launch
 2. **Compare.** Open Compare and provide Video A and Video B. Each source can be a local video or an authorized YouTube replay URL. Choose the layout, quantity, and duration, then select **Generate Comparison Clips**.
 3. **Preview and download.** Review the results in Generated Clips and download the MP4s you want before ending the session. Browser previews use temporary session storage.
 
-YouTube retrieval requires internet access. If a replay is inaccessible, use a local copy you are authorized to process.
+YouTube URL retrieval requires internet access and provider permission. Clipzy stops on a bot challenge, account requirement, or provider restriction. The macOS and Vercel environments both pin yt-dlp `2026.11.23`. [Stable release](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23)
+
+If a URL is blocked, use your original MP4 or an authorized copy from the rights holder. For a video you uploaded, sign in directly in YouTube Studio, choose **Content**, open the video’s menu, and choose **Download** when available. Clipzy never reads or imports browser cookies. [YouTube Studio download instructions](https://support.google.com/youtube/answer/56100)
+
+For local processing, run `./run_mac.sh` from the Clipzy folder on your Mac. Open **Upload Video** in Create Clips or on either Compare source card and select the MP4. Vercel browser uploads are limited to 4 MB total per request in Clipzy. The local app handles larger inputs.
 
 ## YouTube Studio publishing
 

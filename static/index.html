@@ -113,6 +113,7 @@
               <button type="button" id="clear-url-btn" class="btn-secondary">Clear</button>
             </div>
             <p id="url-inline-error" class="alert-err" style="margin-top: 0.65rem" hidden></p>
+            <p class="hint">If YouTube blocks the URL, <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">sign in to YouTube Studio</a> and download your own upload under Content. Select the MP4 under Upload Video. For larger files, run <code>./run_mac.sh</code> on your Mac.</p>
           </div>
 
           <div id="panel-upload" role="tabpanel" aria-labelledby="tab-upload" hidden>
@@ -419,6 +420,7 @@
         </div>
 
         <form id="compare-form" style="margin-top: 1.35rem" novalidate>
+          <p class="hint">If a YouTube URL is blocked, <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">download your own upload from YouTube Studio</a> and choose Upload Video for that source. Run <code>./run_mac.sh</code> on your Mac to process larger MP4s locally.</p>
           <div class="compare-sources-grid">
             <!-- VIDEO A CARD -->
             <div class="card compare-card" data-slot="a">

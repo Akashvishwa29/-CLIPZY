@@ -905,7 +905,7 @@ form.addEventListener("submit", async (e) => {
   } else if (hasFile) {
     if (cloudStreamingMode && fileInput.files[0].size > 4 * 1024 * 1024) {
       procSection.hidden = false;
-      procErrorEl.textContent = "Cloud uploads via browser are capped at 4 MB per request on Vercel Hobby. Use a YouTube URL or a <= 4 MB video clip.";
+      procErrorEl.textContent = "Cloud uploads are limited to 4 MB. Open Clipzy on your Mac with ./run_mac.sh for larger files.";
       procErrorEl.hidden = false;
       return;
     }

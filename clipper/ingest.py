@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 
 import numpy as np
 
+from .cloud_blob import cloud_streaming_enabled
 from .config import SUPPORTED_VIDEO_EXTS
 
 logger = logging.getLogger("clipper.ingest")
@@ -34,6 +35,47 @@ _DL_RE = re.compile(
 
 class JobCancelled(RuntimeError):
     """Raised when the user cancels a running job."""
+
+
+class YouTubeRetrievalError(RuntimeError):
+    """A stable, user-facing retrieval failure with no raw downloader diagnostics."""
+
+    def __init__(self, code: str, message: str):
+        self.code = code
+        super().__init__(message)
+
+
+def _youtube_failure(diagnostics: str) -> YouTubeRetrievalError:
+    text = diagnostics.lower().replace("’", "'")
+    # Bot messages also contain "sign in". Classify them before account errors.
+    if any(marker in text for marker in ("not a bot", "not a robot", "captcha", "unusual traffic", "bot verification")):
+        code = "bot_verification"
+        message = "YouTube requested bot verification. Clipzy stopped this URL retrieval."
+    elif re.search(r"\bdrm\b|digital rights management", text):
+        code = "restricted"
+        message = "YouTube reports that this source is DRM-protected."
+    elif re.search(r"\b(?:http(?: error)?|server returned)\D*(?:403|429)\b|too many requests|rate limit|"
+                   r"not available in your country|geo.restrict|blocked in your country|forbidden", text):
+        code = "restricted"
+        message = "YouTube denied or rate-limited this request. Clipzy stopped retrieval."
+    elif re.search(r"sign[ -]in|log[ -]in|authenticat|private video|members.only|age.restrict|"
+                   r"confirm your age|http(?: error)?\D*401\b|\bunauthorized\b", text):
+        code = "authentication_required"
+        message = "YouTube requires an authorized account for this video."
+    elif "timed out" in text:
+        code = "retrieval_failed"
+        message = "YouTube retrieval timed out. Check your connection or use a local copy."
+    elif "video unavailable" in text:
+        code = "unavailable"
+        message = "YouTube reports that this video is unavailable. Check the link or ask the owner for an authorized copy."
+    else:
+        code = "retrieval_failed"
+        message = "Clipzy could not retrieve this YouTube video. Check the link and that the replay is available."
+
+    if cloud_streaming_enabled():
+        message += " On your Mac, run ./run_mac.sh from the Clipzy folder for local processing."
+    message += " For your own upload, sign in to YouTube Studio and download it there. Use Upload Video with an authorized MP4."
+    return YouTubeRetrievalError(code, message)
 
 
 @dataclass
@@ -61,16 +103,16 @@ def validate_youtube_url(url: str) -> str:
     cleaned = url.strip()
     parsed = urlparse(cleaned)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise ValueError(f"Invalid URL: '{url}'. Please paste a valid YouTube link or select a local video.")
-    host = parsed.netloc.lower().split(":")[0]
+        raise ValueError("Paste a valid YouTube link or select a local video.")
+    host = parsed.netloc.lower()
     if host not in _YT_HOSTS:
         raise ValueError(
-            f"Unsupported host '{host}'. Only authorized YouTube replay URLs or local videos are supported."
+            "Use an authorized YouTube replay URL without embedded credentials or select a local video."
         )
-    if host == "youtu.be" and len(parsed.path.strip("/")) < 5:
+    if host in ("youtu.be", "www.youtu.be") and len(parsed.path.strip("/")) < 5:
         raise ValueError("Incomplete youtu.be link. Please paste the full YouTube video URL.")
     if "youtube.com" in host and not (
-        "/watch" in parsed.path or "/shorts/" in parsed.path or "/live/" in parsed.path
+        parsed.path == "/watch" or parsed.path.startswith(("/shorts/", "/live/"))
     ):
         raise ValueError("URL does not look like a YouTube video or replay link.")
     return cleaned
@@ -156,9 +198,14 @@ def probe_local_video(video_path: str | Path) -> VideoInfo:
     )
 
 
-def _ytdlp_cmd(with_js: bool = True) -> List[str]:
-    cmd = [sys.executable, "-m", "yt_dlp", "--no-warnings", "--no-playlist"]
-    if with_js and shutil.which("node"):
+def _ytdlp_cmd() -> List[str]:
+    cmd = [
+        sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-plugin-dirs",
+        "--no-warnings", "--no-playlist", "--socket-timeout", "15",
+        "--extractor-retries", "0", "--retries", "0", "--fragment-retries", "0",
+        "--abort-on-unavailable-fragments",
+    ]
+    if shutil.which("node"):
         cmd += ["--js-runtimes", "node"]
     return cmd
 
@@ -207,9 +254,9 @@ def _run_cancellable(
                 if on_line:
                     on_line(line)
         rc = proc.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as exc:
         proc.kill()
-        raise RuntimeError("Command timed out during YouTube retrieval.")
+        raise _youtube_failure("timed out") from exc
     finally:
         if cancel_event and cancel_event.is_set():
             raise JobCancelled("Job cancelled by user.")
@@ -235,21 +282,14 @@ def probe_youtube_metadata(url: str) -> Dict[str, Any]:
     """Validate source availability and fetch metadata via yt-dlp without bypassing controls."""
     cleaned = validate_youtube_url(url)
     fields = "id,title,duration,is_live,live_status,filesize_approx,heatmap"
-    cmd = _ytdlp_cmd(with_js=False) + ["--skip-download", "--print", f"%(.{{{fields}}})j", cleaned]
+    cmd = _ytdlp_cmd() + ["--skip-download", "--print", f"%(.{{{fields}}})j", cleaned]
     try:
         res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90)
     except subprocess.TimeoutExpired as exc:
-        raise RuntimeError(
-            "Timed out fetching YouTube metadata. Please check your connection or use a local video file."
-        ) from exc
+        raise _youtube_failure("timed out") from exc
 
     if res.returncode != 0:
-        err = (res.stderr or res.stdout or "Unknown yt-dlp error").strip()
-        last_line = err.splitlines()[-1] if err else "Unknown error"
-        raise RuntimeError(
-            f"YouTube URL retrieval failed ({last_line}). "
-            "Make sure the video is public/authorized and not DRM-protected, or select a local video file instead."
-        )
+        raise _youtube_failure(f"{res.stderr}\n{res.stdout}")
 
     try:
         info = json.loads(res.stdout.strip().splitlines()[-1])
@@ -291,10 +331,7 @@ def _stream_ytdlp_download(
 
     rc, tail = _run_cancellable(cmd, on_line=_on_line, cancel_event=cancel_event, timeout=3600)
     if rc != 0:
-        last_line = tail.splitlines()[-1] if tail else "Download failed"
-        raise RuntimeError(
-            f"YouTube download failed ({last_line}). Please verify permissions/availability or use a local video file."
-        )
+        raise _youtube_failure(tail)
 
 
 def download_youtube_audio(
@@ -305,6 +342,7 @@ def download_youtube_audio(
     cancel_event: Optional[threading.Event] = None,
 ) -> Path:
     """Download only the audio track for long YouTube replays (fast audio-first workflow)."""
+    url = validate_youtube_url(url)
     vid_id = re.sub(r"[^A-Za-z0-9_-]", "_", str(info.get("id") or "video"))
     vid_dir = cache_root / f"yt_{vid_id}"
     vid_dir.mkdir(parents=True, exist_ok=True)
@@ -312,7 +350,7 @@ def download_youtube_audio(
     if existing:
         return existing[0]
 
-    cmd = _ytdlp_cmd(with_js=True) + [
+    cmd = _ytdlp_cmd() + [
         "--newline",
         "--concurrent-fragments",
         "8",
@@ -341,6 +379,7 @@ def fetch_youtube_section(
     Download only [start-3s, end+3s] in up to 1080p quality for a selected clip,
     returning `(section_path, aligned_start_in_source_timeline)`.
     """
+    url = validate_youtube_url(url)
     if out_mp4.exists() and out_mp4.stat().st_size > 20_000:
         # Read sidecar offset if already aligned
         off_file = out_mp4.with_suffix(".offset")
@@ -355,17 +394,16 @@ def fetch_youtube_section(
         "bestvideo[ext=mp4][vcodec^=avc1][height<=1080]+bestaudio[ext=m4a]/"
         "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best"
     )
-    g_res = subprocess.run(
-        _ytdlp_cmd(with_js=True) + ["-g", "-f", fmt, url.strip()],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-    )
+    try:
+        g_res = subprocess.run(
+            _ytdlp_cmd() + ["-g", "-f", fmt, url],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise _youtube_failure("timed out") from exc
     urls = [u.strip() for u in g_res.stdout.splitlines() if u.strip().startswith("http")]
     if g_res.returncode != 0 or not urls:
-        raise RuntimeError(f"Could not resolve YouTube stream URL: {g_res.stderr.strip()[-200:]}")
+        raise _youtube_failure(g_res.stderr)
 
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     cmd = [ffmpeg, "-y", "-v", "error", "-ss", f"{req_start:.3f}", "-i", urls[0]]
@@ -377,7 +415,10 @@ def fetch_youtube_section(
     if rc != 0 or not out_mp4.exists() or out_mp4.stat().st_size < 10_000:
         # Fallback: yt-dlp --download-sections
         out_mp4.unlink(missing_ok=True)
-        fb_cmd = _ytdlp_cmd(with_js=True) + [
+        failure = _youtube_failure(err)
+        if failure.code != "retrieval_failed":
+            raise failure
+        fb_cmd = _ytdlp_cmd() + [
             "-f",
             fmt,
             "--download-sections",
@@ -390,7 +431,8 @@ def fetch_youtube_section(
         ]
         rc2, err2 = _run_cancellable(fb_cmd, cancel_event=cancel_event, timeout=300)
         if rc2 != 0 or not out_mp4.exists() or out_mp4.stat().st_size < 10_000:
-            raise RuntimeError(f"Section fetch failed: {err2 or err}")
+            out_mp4.unlink(missing_ok=True)
+            raise _youtube_failure(err2 or err)
 
     aligned = _align_section_to_audio(out_mp4, req_start, full_wav_16k)
     out_mp4.with_suffix(".offset").write_text(f"{aligned:.4f}", encoding="utf-8")
@@ -452,6 +494,7 @@ def fetch_youtube_replay(
     Download an authorized YouTube replay (<=20 min) to internal cache with live progress.
     Preserves source quality up to 1080p H.264/MP4 for final rendering.
     """
+    url = validate_youtube_url(url)
     info = info or probe_youtube_metadata(url)
     vid_id = re.sub(r"[^A-Za-z0-9_-]", "_", str(info.get("id") or "video"))
     vid_dir = cache_root / f"yt_{vid_id}"
@@ -463,7 +506,7 @@ def fetch_youtube_replay(
             "bestvideo[ext=mp4][vcodec^=avc1][height<=1080]+bestaudio[ext=m4a]/"
             "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best"
         )
-        cmd = _ytdlp_cmd(with_js=True) + [
+        cmd = _ytdlp_cmd() + [
             "--newline",
             "--concurrent-fragments",
             "8",
