@@ -269,6 +269,9 @@
             </div>
           </details>
 
+          <label class="toggle-item" data-branding-control hidden>
+            <input type="checkbox" id="create-channel-watermark"> <span data-branding-label>Apply channel watermark</span>
+          </label>
           <div id="generation-summary" class="generation-summary" aria-live="polite">
             <span class="summary-kicker">Effective settings</span>
             <strong id="generation-summary-text">5 clips × 40 seconds | 1080p | MP4</strong>
@@ -641,6 +644,9 @@
                 <p class="hint">Advanced editing may increase generation time.</p>
               </div>
             </section>
+            <label class="toggle-item" data-branding-control hidden>
+              <input type="checkbox" id="compare-channel-watermark"> <span data-branding-label>Apply channel watermark</span>
+            </label>
             <div id="cmp-summary" class="generation-summary" aria-live="polite">
               <span class="summary-kicker">Effective comparison settings</span>
               <strong id="cmp-summary-text">5 comparison clips × 40 seconds | 1080p | 9:16 | MP4</strong>
@@ -740,12 +746,22 @@
             <h2 id="studio-channel">YouTube account</h2>
             <p id="studio-account-status" class="hint" role="status">Checking connection…</p>
           </div>
+          <label id="studio-channel-picker" hidden>
+            Active channel
+            <select id="studio-select-channel"></select>
+          </label>
           <form id="studio-connect-form" action="/api/youtube/connect" method="post">
             <label class="studio-checkline"><input type="checkbox" name="accepted" value="true" required> I agree to the Clipzy Studio privacy policy and YouTube Terms of Service.</label>
             <button id="studio-connect" class="btn-secondary" type="submit" disabled>Connect YouTube Account</button>
           </form>
           <button id="studio-disconnect" class="btn-secondary" type="button" hidden>Disconnect account</button>
           <button id="studio-check" class="btn-secondary" type="button">Check connection</button>
+          <form id="studio-branding-form" hidden>
+            <label for="studio-watermark-file">Channel watermark PNG</label>
+            <input type="file" id="studio-watermark-file" accept="image/png" required>
+            <button class="btn-secondary" type="submit">Save watermark</button>
+            <img id="studio-watermark-preview" alt="Saved watermark" width="96" hidden>
+          </form>
           <details class="studio-privacy">
             <summary>Privacy and terms</summary>
             <p class="hint">Clipzy Studio uses YouTube API Services. By using the integration, you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>. See the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a> for how Google processes data.</p>

@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Optional
 from .advanced_editing import (Transition, audio_filter, effect_budget, verify_audio_ceiling,
                                validate_advanced_mp4, validate_effect_plan)
 from .analyze import analyze_audio_and_heatmap_windows, analyze_video_highlights
+from .branding import watermark_digest
 from .captions import build_advanced_caption_track, build_caption_cues, build_caption_overlay_track
 from .clip_timeline import SourceSection, join_sections, remap_timeline
 from .clips import SelectedClip, select_clips_with_report
@@ -376,6 +377,7 @@ def _render_single_clip(
         transitions=transitions,
         exposure_gamma=gamma,
         graphic_window=graphic_window,
+        watermark_path=opts.watermark_path,
     )
 
     _emit_status(on_status, base_pct + 0.20 / max(1, total_clips), f"Reviewing {clip.clip_id}.mp4",
@@ -428,6 +430,7 @@ def _render_single_clip(
         sfx_events=sfx_events,
         advanced_editing_enabled=advanced is not None,
         source_spans=source_clip.source_spans,
+        branding_digest=watermark_digest(opts.watermark_path),
         audio_mixing={"filter": audio_filter(advanced, clip.duration), "sfx_count": len(sfx_events)},
     )
     edl_path = edl.save(clip_work / "edl.json")
@@ -818,6 +821,7 @@ def run_local_pipeline(
                     and edl_prev.get("source_spans", []) == [list(span) for span in clip.source_spans]
                     and (not clip.source_spans
                          or edl_prev.get("main_event_source_time") == clip.main_event_time)
+                    and edl_prev.get("branding_digest", "") == watermark_digest(opts.watermark_path)
                     and not edl_prev.get("advanced_editing_enabled", False)
                     and edl_prev.get("output_resolution") == f"{profile.output_width}x{profile.output_height}"
                 )

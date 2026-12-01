@@ -16,6 +16,7 @@ from .captions import CaptionCue
 from .compare_ai import analyze_matched_pair_differences, build_comparison_captions
 from .compare_analyze import VALID_COMPARE_CATEGORY_IDS, analyze_compare_source
 from .compare_match import MatchedComparePair, match_comparison_pairs
+from .branding import watermark_digest
 from .quality_review import review_mp4
 from .compare_render import (
     VALID_COMPARE_AUDIO_MODES,
@@ -68,6 +69,8 @@ class CompareJobOptions:
     advanced_editing_enabled: bool = False
     processing_mode: str = "local"
     advanced: AdvancedSettings = field(default_factory=AdvancedSettings)
+    watermark_channel_id: str = ""
+    watermark_path: str = ""
 
     def validate(self) -> "CompareJobOptions":
         if self.advanced_editing_enabled:
@@ -317,6 +320,7 @@ def run_compare_pipeline(
                     and not prev.get("advanced_editing_enabled", False)
                     and prev.get("resolution") == target_res_str
                     and (opts.layout == "smart_auto" or prev.get("layout") == opts.layout)
+                    and prev.get("branding_digest", "") == watermark_digest(opts.watermark_path)
                 )
                 if same_clip:
                     prev["recovered"] = True
@@ -479,6 +483,7 @@ def run_compare_pipeline(
                     work_dir=clip_work,
                     force_cpu_encoder=use_cpu,
                     advanced=advanced,
+                    watermark_path=opts.watermark_path,
                 )
                 break
             except Exception as exc:
@@ -545,7 +550,9 @@ def run_compare_pipeline(
             "clip_type": "comparison",
             "advanced_editing_enabled": bool(advanced),
         }
-        (clip_work / "compare_edl.json").write_text(json.dumps(meta_record, indent=2), encoding="utf-8")
+        (clip_work / "compare_edl.json").write_text(json.dumps(
+            {**meta_record, "branding_digest": watermark_digest(opts.watermark_path)}, indent=2,
+        ), encoding="utf-8")
         record_job("clips", {
             **meta_record, "validation": validation,
             "caption_timings": [asdict(cue) for cue in cues or []],

@@ -9,10 +9,11 @@ import time
 import re
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, RedirectResponse
 
+from .branding import MAX_LOGO_BYTES, logo_path, save_logo
 from .config import DEFAULT_WORK_ROOT
 from .youtube_auth import StudioError, YouTubeAuth
 from .youtube_review import CATEGORIES, Language, PublishReview, ReviewMetadata, StudioLibrary, local_metadata
@@ -66,6 +67,22 @@ def account(refresh: bool = False):
     return info
 
 
+class ChannelSelection(BaseModel):
+    channel_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,80}$")
+
+
+@router.post("/select-channel")
+def select_channel(selection: ChannelSelection):
+    try:
+        with uploads.idle():
+            auth.select(selection.channel_id)
+            with approval_lock:
+                approvals.clear()
+    except StudioError as exc:
+        raise http_error(exc) from None
+    return account()
+
+
 @router.post("/connect")
 def connect(request: Request, accepted: bool = Form(False)):
     if not accepted:
@@ -83,8 +100,11 @@ def oauth_callback(request: Request):
     origin = loopback_origin(request)
     params = request.query_params
     try:
-        auth.finish(origin + "/", params.get("state", ""), request.cookies.get(COOKIE, ""),
-                    params.get("code", ""), params.get("error", ""))
+        with uploads.idle():
+            auth.finish(origin + "/", params.get("state", ""), request.cookies.get(COOKIE, ""),
+                        params.get("code", ""), params.get("error", ""))
+            with approval_lock:
+                approvals.clear()
         result = "connected"
     except StudioError as exc:
         result = {
@@ -111,6 +131,68 @@ def disconnect():
     except StudioError as exc:
         raise http_error(exc) from None
     return {"channel": None}
+
+
+def _selected_branding():
+    try:
+        return auth.active_profile()
+    except StudioError:
+        return None
+
+
+@router.get("/branding")
+def branding():
+    profile = _selected_branding()
+    if not profile:
+        return {"channel_id": None, "available": False}
+    return {"channel_id": profile["id"], "channel_name": profile["name"],
+            "available": logo_path(library.root, profile["id"]).is_file()}
+
+
+@router.get("/branding/preview")
+def branding_preview(channel_id: str):
+    profile = _selected_branding()
+    if not profile or profile["id"] != channel_id:
+        raise HTTPException(404, "The selected channel has no saved watermark.")
+    path = logo_path(library.root, channel_id)
+    if not path.is_file():
+        raise HTTPException(404, "The selected channel has no saved watermark.")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/branding")
+async def set_branding(channel_id: str = Form(...), watermark: UploadFile = File(...)):
+    profile = _selected_branding()
+    if not profile or profile["id"] != channel_id:
+        raise HTTPException(409, "Select this channel again before saving its watermark.")
+    try:
+        data = await watermark.read(MAX_LOGO_BYTES + 1)
+        # Recheck after the asynchronous file read in case another tab changed the selection.
+        profile = _selected_branding()
+        if not profile or profile["id"] != channel_id:
+            raise HTTPException(409, "Select this channel again before saving its watermark.")
+        save_logo(library.root, channel_id, data)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(400, str(exc) if isinstance(exc, ValueError) else "Choose a valid static PNG.") from None
+    finally:
+        await watermark.close()
+    return branding()
+
+
+def snapshot_branding(channel_id: str, work: Path) -> str:
+    if not channel_id:
+        return ""
+    profile = _selected_branding()
+    if not profile or profile["id"] != channel_id:
+        raise ValueError("The selected watermark channel changed. Select the intended channel and try again.")
+    source = logo_path(library.root, channel_id)
+    try:
+        logo = source.read_bytes()
+    except FileNotFoundError:
+        raise ValueError("This channel has no saved watermark.") from None
+    snapshot = work / "watermark.png"
+    snapshot.write_bytes(logo)
+    return str(snapshot)
 
 
 @router.get("/clips")

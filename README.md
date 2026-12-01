@@ -37,6 +37,8 @@ YouTube retrieval requires internet access. If a replay is inaccessible, use a l
 
 ## YouTube Studio publishing
 
+Save a static PNG under **Channel watermark PNG** for the active channel. The preview shows the saved logo. In Create Clips or Compare, select **Apply [channel] watermark** to put that logo in the upper-right corner of the MP4. The checkbox starts off for each channel. Rendering the logo is a local operation.
+
 Clipzy prepares a local title, description, hashtags, search tags, and category when a Create Clips or Compare render completes. Select **Review & Upload** from a generated clip, or find it in [YouTube Studio](http://127.0.0.1:8765/youtube). Edit or regenerate the draft in English, Hindi, or Roman Hinglish. Studio keeps its copy under the ignored `.work/youtube-studio/` directory, including after you clear a generation session or restart the app. **Remove Studio copy** frees local space and retains completed upload receipts.
 
 ### One-time Google setup
@@ -44,7 +46,7 @@ Clipzy prepares a local title, description, hashtags, search tags, and category 
 1. Open a Google Cloud project you control and enable **YouTube Data API v3**. [API Library](https://console.cloud.google.com/apis/library/youtube.googleapis.com)
 2. Configure Google Auth Platform branding, audience, and data access. If the project is in Testing, add the Google account you plan to use as a test user. Clipzy requests `youtube.upload` for uploads and `youtube.readonly` to identify the channel and verify uploaded videos. [Google Auth Platform](https://console.cloud.google.com/auth/overview)
 3. Create an OAuth client of type **Desktop app**. Save the downloaded JSON as `.work/youtube-credentials.json` in the Clipzy repository. To keep the file elsewhere, set `CLIPZY_YOUTUBE_CREDENTIALS` to its absolute path before launching. Keep the file private, for example with `chmod 600 .work/youtube-credentials.json`. [Google Desktop OAuth guide](https://developers.google.com/identity/protocols/oauth2/native-app)
-4. Open Clipzy using its `http://127.0.0.1` URL. In **YouTube Studio**, review the privacy terms, click **Connect YouTube Account**, and grant the requested permissions through Google. Pick the intended channel during Google sign-in if offered. To switch channels, disconnect and sign in again. Clipzy uses a PKCE loopback callback and the macOS login Keychain. Google may require renewed consent when a Testing grant expires.
+4. Open Clipzy using its `http://127.0.0.1` URL. In **YouTube Studio**, review the privacy terms, click **Connect YouTube Account**, and grant the requested permissions through Google. Pick the intended channel during Google sign-in if offered. Use **Connect another channel** to save a second authorization, then pick the **Active channel**. Changing channels clears any outstanding upload review confirmation. Clipzy uses a PKCE loopback callback and the macOS login Keychain. Google may require renewed consent when a Testing grant expires.
 
 ### Review and upload
 

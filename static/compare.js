@@ -567,6 +567,8 @@
     fd.append("game_a", gameAInput.value.trim() || "GTA V");
     fd.append("game_b", gameBInput.value.trim() || "GTA VI");
     appendEditingSettings(fd, "compare");
+    const watermark = document.getElementById("compare-channel-watermark");
+    if (watermark.checked && watermark.value) fd.append("watermark_channel_id", watermark.value);
     fd.append("clip_count", resolved.countParam);
     fd.append("clip_duration", resolved.durParam);
     fd.append("automatic_duration", resolved.autoDur);

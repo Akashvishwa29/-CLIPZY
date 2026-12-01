@@ -15,6 +15,7 @@ from .captions import CaptionCue, build_advanced_caption_track, _load_font, rend
 import numpy as np
 
 from .advanced_editing import AdvancedSettings, audio_filter
+from .branding import add_watermark
 from .config import RenderProfile
 from .edl import MemeOverlayEvent, SfxEvent, ZoomEvent
 from .effects import build_zoom_scale_expression
@@ -212,6 +213,7 @@ def render_comparison_clip(
     force_cpu_encoder: bool = False,
     advanced: AdvancedSettings | None = None,
     fps: int = 30,
+    watermark_path: str = "",
 ) -> CompareRenderResult:
     """
     Combine two source video segments into a ready-to-publish vertical 9:16 comparison MP4.
@@ -433,6 +435,7 @@ def render_comparison_clip(
         else:
             filter_parts.append(f"[a_base]{audio_filter(advanced, dur)}[aout]")
 
+        video_output = add_watermark(filter_parts, extra_inputs, next_idx, watermark_path, w)
         filter_complex = ";".join(filter_parts)
 
         def _build_cmd(use_enc: str) -> List[str]:
@@ -442,7 +445,7 @@ def render_comparison_clip(
                 "-ss", f"{max(0.0, start_b):.3f}", "-t", f"{dur + 0.6:.3f}", "-i", str(video_b_path),
                 *extra_inputs,
                 "-filter_complex", filter_complex,
-                "-map", "[vout]",
+                "-map", video_output,
                 "-map", "[aout]",
                 "-t", f"{dur:.3f}",
                 *encoder_args(use_enc, bitrate=profile.video_bitrate, crf=profile.x264_crf, preset=profile.x264_preset),

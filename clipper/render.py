@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from .advanced_editing import AdvancedSettings, Transition, audio_filter
+from .branding import add_watermark
 from .config import RenderProfile
 from .edl import MemeOverlayEvent, SfxEvent, ShakeEvent, ZoomEvent
 from .effects import build_zoom_scale_expression
@@ -50,6 +51,7 @@ def render_vertical_clip(
     transitions: tuple[Transition, ...] = (),
     exposure_gamma: float | None = None,
     graphic_window: tuple[float, float] | None = None,
+    watermark_path: str = "",
 ) -> str:
     """
     Render a vertical 9:16 MP4 clip with layout framing, smooth event zooms,
@@ -241,6 +243,7 @@ def render_vertical_clip(
     else:
         filter_parts.append(f"{mix_labels[0]}{audio_filter(advanced, dur)}[aout]")
 
+    video_output = add_watermark(filter_parts, extra_inputs, next_input_idx, watermark_path, w)
     filter_complex = ";".join(filter_parts)
 
     def _build_cmd(use_encoder: str) -> List[str]:
@@ -259,7 +262,7 @@ def render_vertical_clip(
             "-filter_complex",
             filter_complex,
             "-map",
-            "[vout]",
+            video_output,
         ]
         cmd += ["-map", "[aout]", "-c:a", "aac", "-b:a", profile.audio_bitrate]
 

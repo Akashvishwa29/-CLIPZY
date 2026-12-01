@@ -86,6 +86,8 @@ class JobOptions:
     processing_mode: str = "local"
     advanced: AdvancedSettings = field(default_factory=AdvancedSettings)
     clipping_mode: str = "smart_auto"
+    watermark_channel_id: str = ""
+    watermark_path: str = ""
 
     def validate(self) -> "JobOptions":
         if self.clipping_mode not in CLIPPING_MODES:

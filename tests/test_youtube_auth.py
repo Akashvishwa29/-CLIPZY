@@ -68,7 +68,7 @@ def test_mock_google_oauth_callback_channel_refresh_and_revoke(tmp_path, monkeyp
     assert challenge == params["code_challenge"][0]
     assert client.get("/", params={"state": state, "code": "replay"}).headers["location"].endswith("failed")
 
-    saved = next(iter(vault.values()))
+    saved = next(iter(vault.values()))["channels"]["UCmock"]["tokens"]
     saved["expires_at"] = 0
     account = client.get("/api/youtube/account").json()
     assert account["channel"]["name"] == "Mock Channel"
@@ -80,7 +80,53 @@ def test_mock_google_oauth_callback_channel_refresh_and_revoke(tmp_path, monkeyp
     response = client.post("/api/youtube/connect", headers=headers, data={"accepted": "true"})
     state = parse_qs(urlsplit(response.headers["location"]).query)["state"][0]
     client.get("/", params={"state": state, "code": "another-code"})
-    next(iter(vault.values()))["expires_at"] = 0
+    next(iter(vault.values()))["channels"]["UCmock"]["tokens"]["expires_at"] = 0
     revoked = True
     assert client.get("/api/youtube/account").json()["error_code"] == "authorization"
     assert not vault
+
+
+def test_saved_channels_migrate_switch_and_retain_separate_authorizations(tmp_path, monkeypatch):
+    config = tmp_path / "credentials.json"
+    client_id = "desktop-test.apps.googleusercontent.com"
+    config.write_text(json.dumps({"installed": {"client_id": client_id, "client_secret": "mock-fixture"}}))
+    vault = MockVault({f"authorization:{client_id}": {
+        "channel_id": "UCfirst", "access_token": "access-first", "refresh_token": "refresh-first",
+        "expires_at": 4_000_000_000,
+    }})
+    revoked = []
+
+    def google(method, url, **kwargs):
+        if url == TOKEN_URL:
+            return 200, {}, {"access_token": "access-second", "refresh_token": "refresh-second",
+                             "scope": " ".join(SCOPES), "expires_in": 3600}
+        if url == REVOKE_URL:
+            revoked.extend(parse_qs(kwargs["body"].decode())["token"])
+            return 200, {}, {}
+        token = kwargs["token"]
+        assert token in ("access-first", "access-second")
+        which = token.split("-")[1]
+        return 200, {}, {"items": [{"id": f"UC{which}", "snippet": {"title": which}}]}
+
+    auth = YouTubeAuth(config, vault=vault, transport=google)
+    monkeypatch.setattr(youtube_web, "auth", auth)
+    origin = "http://127.0.0.1:8765"
+    client = TestClient(app, base_url=origin, follow_redirects=False)
+    headers = {"Origin": origin}
+    assert client.get("/api/youtube/account").json()["channel"]["id"] == "UCfirst"
+    bind = client.post("/api/youtube/connect", headers=headers, data={"accepted": "true"})
+    state = parse_qs(urlsplit(bind.headers["location"]).query)["state"][0]
+    assert client.get("/", params={"state": state, "code": "second"}).headers["location"].endswith("connected")
+    account = client.get("/api/youtube/account").json()
+    assert account["channel"]["id"] == "UCfirst"
+    assert [item["id"] for item in account["channels"]] == ["UCfirst", "UCsecond"]
+    assert "refresh-first" not in json.dumps(account) and "refresh-second" not in json.dumps(account)
+    assert client.post("/api/youtube/select-channel", json={"channel_id": "UCsecond"}).status_code == 403
+    chosen = client.post("/api/youtube/select-channel", headers=headers, json={"channel_id": "UCsecond"})
+    assert chosen.json()["channel"]["id"] == "UCsecond"
+    assert auth.token() == ("access-second", "UCsecond")
+    assert client.post("/api/youtube/disconnect", headers=headers).status_code == 200
+    assert revoked == ["refresh-second"]
+    assert client.get("/api/youtube/account").json()["channels"] == [{"id": "UCfirst", "name": "first", "avatar": ""}]
+    assert client.post("/api/youtube/select-channel", headers=headers, json={"channel_id": "UCfirst"}).status_code == 200
+    assert auth.token() == ("access-first", "UCfirst")

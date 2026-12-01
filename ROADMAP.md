@@ -57,9 +57,9 @@ Validate at least five fixtures spanning valid and intentional defects, and reco
 
 | Feature | Status | Existing behavior or gap |
 | --- | --- | --- |
-| Secure OAuth and channel selection | PARTIALLY IMPLEMENTED | Desktop OAuth, Keychain, and channel verification exist. A single active credential per desktop client and a single-channel UI leave multi-account selection incomplete. |
-| Multiple accounts and independent channel profiles | MISSING | Extend existing Studio persistence and isolate tokens, drafts, uploads, and preferences by stable channel ID. |
-| Channel-specific watermark and branding preview | MISSING | Reuse the existing preview and render paths. Verify branding in actual exports. |
+| Secure OAuth and channel selection | WORKING | Existing Desktop OAuth and macOS Keychain support multiple channel authorizations. Explicit switching invalidates old upload approvals. Live Google consent remains unverified. |
+| Multiple accounts and independent channel profiles | WORKING | Saved credentials and watermarks are channel-specific. Existing upload sessions and history stay bound to their reviewed destination. Two-account isolation was verified with test transport. |
+| Channel-specific watermark and branding preview | WORKING | Preview saved static PNGs in the active profile and opt in to compositing on either export flow. Actual decoded fixture exports and browser preview were checked. |
 
 Pass account isolation tests and watermark render checks. Live authorization is **BLOCKED** without account participation. Actual uploads always require explicit review and approval. Verify official YouTube quota costs and restrictions before changes, protect upload capacity, and preserve the Studio manual fallback.
 

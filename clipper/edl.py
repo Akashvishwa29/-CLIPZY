@@ -73,11 +73,14 @@ class EditDecisionList:
     audio_mixing: Dict[str, Any] = field(default_factory=dict)
     advanced_editing_enabled: bool = False
     source_spans: tuple[tuple[float, float], ...] = ()
+    branding_digest: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         record = asdict(self)
         if not self.source_spans:
             record.pop("source_spans")
+        if not self.branding_digest:
+            record.pop("branding_digest")
         return record
 
     def save(self, path: Path) -> Path:

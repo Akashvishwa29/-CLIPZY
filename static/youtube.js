@@ -54,6 +54,47 @@
     get("visibility-note").textContent = "YouTube has restricted one or more visibility options for this destination.";
   }
 
+  let branding = {};
+  async function checkBranding() {
+    const updated = await api("/branding");
+    const form = get("branding-form");
+    const preview = get("watermark-preview");
+    if (updated.channel_id !== branding.channel_id) form.reset();
+    branding = updated;
+    form.hidden = !branding.channel_id;
+    preview.hidden = !branding.available;
+    if (branding.available) {
+      preview.src = `/api/youtube/branding/preview?channel_id=${encodeURIComponent(branding.channel_id)}&v=${Date.now()}`;
+    } else preview.removeAttribute("src");
+    for (const label of document.querySelectorAll("[data-branding-control]")) {
+      const checkbox = label.querySelector("input");
+      if (!branding.available || checkbox.value !== branding.channel_id) checkbox.checked = false;
+      checkbox.value = branding.available ? branding.channel_id : "";
+      label.hidden = !branding.available;
+      label.querySelector("[data-branding-label]").textContent =
+        branding.available ? `Apply ${branding.channel_name || "channel"} watermark` : "Apply channel watermark";
+    }
+  }
+
+  get("branding-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const file = get("watermark-file").files[0];
+    if (!file || !branding.channel_id) return;
+    const body = new FormData();
+    body.append("channel_id", branding.channel_id);
+    body.append("watermark", file);
+    try {
+      const response = await fetch("/api/youtube/branding", { method: "POST", body });
+      const data = await response.json();
+      if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not save the PNG.");
+      get("branding-form").reset();
+      await checkBranding();
+      message.textContent = "Channel watermark saved.";
+    } catch (error) {
+      message.textContent = error.message;
+    }
+  });
+
   async function checkAccount(refresh = false) {
     const next = await api(`/account?refresh=${refresh}`);
     if (next.channel?.id !== account.channel?.id) invalidateConfirmation();
@@ -61,16 +102,25 @@
     const channel = account.channel;
     get("channel").textContent = channel?.name || "YouTube account";
     get("account-status").textContent = channel
-      ? "Connected · Choose another channel by disconnecting and signing in again."
+      ? "Connected"
       : account.message || "Disconnected";
     const avatar = get("avatar");
     avatar.hidden = !channel?.avatar;
     if (channel?.avatar) avatar.src = channel.avatar;
     else avatar.removeAttribute("src");
-    get("connect-form").hidden = !!channel || !!account.authorization_saved;
+    const profiles = account.channels || [];
+    const select = get("select-channel");
+    const placeholder = new Option("Select a saved channel", "");
+    placeholder.disabled = true;
+    select.replaceChildren(placeholder, ...profiles.map((profile) => new Option(profile.name || profile.id, profile.id)));
+    select.value = channel?.id || "";
+    get("channel-picker").hidden = profiles.length === 0;
+    get("connect").textContent = profiles.length ? "Connect another channel" : "Connect YouTube Account";
+    get("connect-form").hidden = false;
     get("connect").disabled = !account.configured || account.error_code === "keychain";
     get("disconnect").hidden = !channel && !account.authorization_saved;
     updateDestination();
+    await checkBranding();
   }
 
   function renderList() {
@@ -183,6 +233,21 @@
     else get("video").pause();
   });
   get("check").addEventListener("click", () => checkAccount(true).catch(report));
+  get("select-channel").addEventListener("change", async (event) => {
+    const select = event.currentTarget;
+    select.disabled = true;
+    invalidateConfirmation();
+    try {
+      await api("/select-channel", "POST", { channel_id: select.value });
+      await checkAccount();
+    } catch (error) {
+      select.value = account.channel?.id || "";
+      message.textContent = error.message;
+    } finally {
+      select.disabled = false;
+    }
+  });
+
   get("disconnect").addEventListener("click", async () => {
     try {
       await api("/disconnect", "POST");
@@ -449,4 +514,5 @@
   }, 1600);
 
   if (location.pathname === "/youtube") activate().catch(report);
+  else checkBranding().catch(() => {});
 })();

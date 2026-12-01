@@ -179,11 +179,52 @@ class YouTubeAuth:
     def _key(self, config):
         return "authorization:" + config.client_id
 
+    def _registry(self, config):
+        saved = self.vault.get(self._key(config))
+        if not saved:
+            return {"active": None, "channels": {}}
+        if "channels" in saved:
+            changed = False
+            for channel_id, entry in saved["channels"].items():
+                if (entry.get("profile_checked_at", 0) < time.time() - 29 * 86400
+                        and (entry["profile"]["name"] or entry["profile"]["avatar"])):
+                    entry["profile"] = {"id": channel_id, "name": "", "avatar": ""}
+                    entry.pop("profile_checked_at", None)
+                    changed = True
+            if changed:
+                self._save_registry(config, saved)
+            return saved
+        # Existing installs stored one authorization under this same Keychain key.
+        channel_id = saved["channel_id"]
+        return {"active": channel_id, "channels": {channel_id: {"tokens": saved, "profile": {
+            "id": channel_id, "name": "", "avatar": "",
+        }}}}
+
+    def _save_registry(self, config, registry):
+        if registry["channels"]:
+            self.vault.set(self._key(config), registry)
+        else:
+            self.vault.delete(self._key(config))
+
+    def active_profile(self):
+        with self.lock:
+            registry = self._registry(self._settings())
+            return registry["channels"].get(registry["active"], {}).get("profile")
+
+    def select(self, channel_id):
+        with self.lock:
+            config = self._settings()
+            registry = self._registry(config)
+            if channel_id not in registry["channels"]:
+                raise StudioError("Choose a saved YouTube channel.", "authorization", 404)
+            registry["active"] = channel_id
+            self._save_registry(config, registry)
+            self._cached_channel = None
+
     def begin(self, redirect):
         with self.lock:
             config = self._settings()
-            if self.vault.get(self._key(config)):
-                raise StudioError("Disconnect the current channel before connecting another.")
+            self._registry(config)
             state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
             challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
             self.pending = (state, verifier, redirect, time.monotonic() + 600, config)
@@ -226,16 +267,24 @@ class YouTubeAuth:
             if not tokens.get("refresh_token"):
                 raise StudioError("Google did not return offline authorization. Connect again.")
             channel = self.channel(tokens["access_token"])
-            self.vault.set(self._key(config), tokens | {"channel_id": channel["id"]})
+            registry = self._registry(config)
+            registry["channels"][channel["id"]] = {
+                "tokens": tokens, "profile": channel, "profile_checked_at": time.time(),
+            }
+            if registry["active"] is None and len(registry["channels"]) == 1:
+                registry["active"] = channel["id"]
+            self._save_registry(config, registry)
             self._cached_channel = None
 
     def token(self, *, replace=None):
         with self.lock:
             config = self._settings()
-            key = self._key(config)
-            saved = self.vault.get(key)
-            if not saved:
-                raise StudioError("Connect a YouTube channel first.", "authorization", 401)
+            registry = self._registry(config)
+            channel_id = registry["active"]
+            channel = registry["channels"].get(channel_id)
+            if not channel:
+                raise StudioError("Select a saved YouTube channel or connect one first.", "authorization", 401)
+            saved = channel["tokens"]
             if saved["expires_at"] <= time.time() + 60 or saved["access_token"] == replace:
                 try:
                     fresh = self._exchange(config, {
@@ -243,13 +292,15 @@ class YouTubeAuth:
                     })
                 except StudioError as exc:
                     if exc.code == "authorization":
-                        self.vault.delete(key)
-                        self.revoked_channels.add(saved["channel_id"])
+                        registry["channels"].pop(channel_id)
+                        registry["active"] = None
+                        self._save_registry(config, registry)
+                        self.revoked_channels.add(channel_id)
                         self._cached_channel = None
                     raise
                 saved.update(fresh)
-                self.vault.set(key, saved)
-            return saved["access_token"], saved["channel_id"]
+                self._save_registry(config, registry)
+            return saved["access_token"], channel_id
 
     def authorized_request(self, channel_id, method, url, **kwargs):
         token, actual = self.token()
@@ -278,6 +329,8 @@ class YouTubeAuth:
         if len(items) != 1 or data.get("nextPageToken") or not items[0].get("id"):
             raise StudioError("Google must authorize exactly one YouTube channel. Choose the intended channel during sign-in.")
         item = items[0]
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", item["id"]):
+            raise StudioError("Google returned an invalid channel identifier.")
         if expected_id and item["id"] != expected_id:
             raise StudioError("Google returned a different channel. Reconnect and review the destination.")
         snippet = item.get("snippet", {})
@@ -287,37 +340,48 @@ class YouTubeAuth:
         return {"id": item["id"], "name": snippet.get("title", ""), "avatar": avatar}
 
     def status(self, *, refresh=False):
-        connected = False
-        try:
-            with self.lock:
+        with self.lock:
+            registry = {"active": None, "channels": {}}
+            try:
                 config = self._settings()
-                connected = bool(self.vault.get(self._key(config)))
+                registry = self._registry(config)
                 _, channel_id = self.token()
                 cached = self._cached_channel
                 if refresh or not cached or cached[0] != channel_id or cached[2] < time.monotonic():
                     cached = (channel_id, self.channel(expected_id=channel_id), time.monotonic() + 120)
                     self._cached_channel = cached
-                return {"configured": True, "channel": cached[1], "allow_public": config.allow_public}
-        except StudioError as exc:
-            if connected and exc.code == "authorization":
-                with self.lock:
-                    connected = bool(self.vault.get(self._key(config)))
-            return {
-                "configured": exc.code != "configuration" or connected, "channel": None,
-                "allow_public": False, "message": str(exc), "error_code": exc.code,
-                "authorization_saved": connected,
-            }
+                    registry = self._registry(config)
+                    registry["channels"][channel_id]["profile"] = cached[1]
+                    registry["channels"][channel_id]["profile_checked_at"] = time.time()
+                    self._save_registry(config, registry)
+                return {
+                    "configured": True, "channel": cached[1], "allow_public": config.allow_public,
+                    "channels": [item["profile"] for item in registry["channels"].values()],
+                }
+            except StudioError as exc:
+                if exc.code not in ("configuration", "keychain"):
+                    registry = self._registry(config)
+                return {
+                    "configured": exc.code != "configuration", "channel": None,
+                    "allow_public": False, "message": str(exc), "error_code": exc.code,
+                    "authorization_saved": registry["active"] is not None,
+                    "channels": [item["profile"] for item in registry["channels"].values()],
+                }
 
     def disconnect(self):
         with self.lock:
-            key = self._key(self._settings())
-            tokens = self.vault.get(key)
-            if tokens:
+            config = self._settings()
+            registry = self._registry(config)
+            channel_id = registry["active"]
+            channel = registry["channels"].get(channel_id)
+            if channel:
                 status, _, data = self.request("POST", REVOKE_URL,
-                    body=urlencode({"token": tokens["refresh_token"]}).encode(),
+                    body=urlencode({"token": channel["tokens"]["refresh_token"]}).encode(),
                     headers={"Content-Type": "application/x-www-form-urlencoded"})
                 if status != 200 and not (status == 400 and data.get("error") == "invalid_token"):
                     raise StudioError("Google did not confirm revocation. Retry disconnection.", "revocation", 502)
-                self.vault.delete(key)
+                registry["channels"].pop(channel_id)
+                registry["active"] = None
+                self._save_registry(config, registry)
             self.pending = self._cached_channel = None
-            return tokens["channel_id"] if tokens else None
+            return channel_id if channel else None

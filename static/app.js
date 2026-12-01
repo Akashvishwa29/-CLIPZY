@@ -910,6 +910,8 @@ form.addEventListener("submit", async (e) => {
   }
 
   appendEditingSettings(fd, "create");
+  const watermark = document.getElementById("create-channel-watermark");
+  if (watermark.checked && watermark.value) fd.append("watermark_channel_id", watermark.value);
   fd.append("clip_count", resolved.clipCountParam);
   fd.append("clip_duration", resolved.clipDurParam);
   fd.append("automatic_duration", resolved.autoDurParam);

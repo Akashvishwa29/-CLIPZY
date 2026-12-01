@@ -140,3 +140,10 @@ cd /Users/av/Codes/Cliper
 - Create Clips and Compare automatically review the rendered MP4. The shared gallery card exposes an expandable Quality review summary. Detailed measured ranges, format data, caption timing counts, and the contact sheet stay in the local job work directory.
 - A decodable export with a compatible format defect gets one correction attempt. The correction must decode and retain duration before replacing the existing MP4. Black frames, unexpected silence, and invalid planned caption timing remain findings for review.
 - Six original fixtures verify clean media, black frames, silence, invalid planned captions, wrong frame rate, and an unreadable file. The live local site on port 8768 displayed both an actionable warning and a passed review from real outputs. The review measures the rendered media and the planned caption clock. It does not judge speech quality, semantic content, or burned text via OCR.
+
+### V2 Phase 4 — multiple YouTube profiles and watermarks
+
+- Phase 3 was synced at `b160ba21dbade7a18e2cba8d3607255150853337` with all 68 tests passing.
+- YouTube Studio stores multiple channel authorizations in the existing Desktop OAuth Keychain item. Existing single-channel credentials are migrated in place when read and refreshed. Adding a second account preserves the active destination. Explicit switching invalidates upload approvals and is blocked while an upload owns the lock.
+- Studio supports a private PNG watermark per saved channel, previews it, and offers an independent opt-in on Create Clips and Compare. The job snapshots the chosen artwork. Checkpoint validation includes its digest so a different logo cannot reuse an old output.
+- Local browser and controlled upload-account evidence cover two fixture profiles, separate credentials, switching, and actual branded exports. Live Google account authorization remains unverified and requires user action. Nothing was published.

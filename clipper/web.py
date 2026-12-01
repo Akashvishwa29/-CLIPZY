@@ -14,7 +14,7 @@ import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional
 
@@ -325,6 +325,8 @@ def _run_job_worker(
         _emit_snapshot()
 
     try:
+        if opts.watermark_channel_id:
+            opts = replace(opts, watermark_path=youtube_web.snapshot_branding(opts.watermark_channel_id, work_dir))
         if youtube_url:
             result = run_url_or_local_pipeline(
                 source=youtube_url,
@@ -481,6 +483,7 @@ async def generate_clips(
     meme_format: str = Form("auto"),
     meme_style: str = Form("auto"),
     stream: str = Form("0"),
+    watermark_channel_id: str = Form(""),
 ):
     with _JOB_LOCK:
         if _JOB_STATE["status"] == "running":
@@ -510,6 +513,7 @@ async def generate_clips(
     try:
         opts = JobOptions(
             clip_count=parsed_count,
+            watermark_channel_id=watermark_channel_id.strip(),
             clip_duration=parsed_dur,
             automatic_duration=auto_dur,
             caption_language=caption_language.strip().lower(),
@@ -611,7 +615,7 @@ async def generate_clips(
             "clipping_mode": opts.clipping_mode,
             "editing_preset": opts.advanced.preset if opts.advanced_editing_enabled else None,
         },
-        "options": asdict(opts),
+        "options": {key: value for key, value in asdict(opts).items() if key != "watermark_path"},
     }
 
 
@@ -799,6 +803,8 @@ def _run_compare_worker(
         _emit_snapshot()
 
     try:
+        if opts.watermark_channel_id:
+            opts = replace(opts, watermark_path=youtube_web.snapshot_branding(opts.watermark_channel_id, work_dir))
         res = run_compare_pipeline(
             source_a=src_a,
             source_b=src_b,
@@ -956,6 +962,7 @@ async def generate_compare_clips(
     meme_intensity: str = Form("low"),
     low_resource: str = Form("false"),
     stream: str = Form("0"),
+    watermark_channel_id: str = Form(""),
 ):
     with _COMPARE_LOCK:
         if _COMPARE_STATE["status"] == "running":
@@ -984,6 +991,7 @@ async def generate_compare_clips(
     try:
         opts = CompareJobOptions(
             clip_count=parsed_count,
+            watermark_channel_id=watermark_channel_id.strip(),
             clip_duration=parsed_dur,
             automatic_duration=auto_dur,
             category=category.strip().lower(),
