@@ -159,19 +159,39 @@ def _refine_spoken_cut(
 
 
 def _repeat_visual_event(first: int, second: int, fingerprints: dict[int, bytes]) -> bool:
-    starts = (first - 1, second - 1)
-    if any(start + offset not in fingerprints for start in starts for offset in range(3)):
-        return False
-
     def difference(a: bytes, b: bytes) -> float:
         return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
 
-    a, b = ([fingerprints[start + offset] for offset in range(3)] for start in starts)
-    # A static camera can recur across different spoken moments. Require motion
-    # within both sequences before treating a near-match as repeated footage.
-    return (max(difference(a[0], a[1]), difference(a[1], a[2])) >= 5
-            and max(difference(b[0], b[1]), difference(b[1], b[2])) >= 5
-            and all(difference(x, y) <= 3 for x, y in zip(a, b)))
+    def centered_difference(a: bytes, b: bytes) -> float:
+        ma = sum(a) / len(a)
+        mb = sum(b) / len(b)
+        return sum(abs((x - ma) - (y - mb)) for x, y in zip(a, b)) / len(a)
+
+    def has_spatial_detail(seq: list[bytes]) -> bool:
+        return any((max(frame) - min(frame)) >= 8 for frame in seq)
+
+    base_a = [fingerprints.get(first - 1 + offset) for offset in range(3)]
+    if any(frame is None for frame in base_a):
+        return False
+    a_seq = [frame for frame in base_a if frame is not None]
+    if max(difference(a_seq[0], a_seq[1]), difference(a_seq[1], a_seq[2])) < 5:
+        return False
+
+    a_detailed = has_spatial_detail(a_seq)
+    # Check exact and +-1s shifted second sequences; use mean-centered structural match
+    # only when both sequences contain real spatial detail (not flat brightness ramps).
+    for shift in (0, -1, 1):
+        b_seq_raw = [fingerprints.get(second - 1 + shift + offset) for offset in range(3)]
+        if any(frame is None for frame in b_seq_raw):
+            continue
+        b_seq = [frame for frame in b_seq_raw if frame is not None]
+        if max(difference(b_seq[0], b_seq[1]), difference(b_seq[1], b_seq[2])) < 5:
+            continue
+        if all(difference(x, y) <= 3.0 for x, y in zip(a_seq, b_seq)):
+            return True
+        if a_detailed and has_spatial_detail(b_seq) and all(centered_difference(x, y) <= 3.5 for x, y in zip(a_seq, b_seq)):
+            return True
+    return False
 
 
 def select_clips_with_report(

@@ -89,3 +89,42 @@ def test_ndjson_streaming_generate_and_blob_attachment(tmp_path):
         assert c0["download_url"] == fake_blob["download_url"]
     finally:
         web._TEST_CONFIG.update(orig)
+
+
+def test_env_flag_literal_false_and_v2_gap_fixes(monkeypatch):
+    from clipper import clips, framing
+
+    for falsy in ("", "0", "false", "FALSE", "no", "off"):
+        monkeypatch.setenv("VERCEL", falsy)
+        monkeypatch.setenv("CLOUD_STREAMING", falsy)
+        monkeypatch.delenv("VERCEL_ENV", raising=False)
+        assert cloud_blob.cloud_streaming_enabled() is False
+
+    monkeypatch.setenv("VERCEL", "1")
+    assert cloud_blob.cloud_streaming_enabled() is True
+
+    # Brightness-shifted & 1s shifted repeat visual event detection
+    seq_a = [
+        bytes([10 if i < 32 else 90 for i in range(64)]),
+        bytes([30 if i < 32 else 110 for i in range(64)]),
+        bytes([60 if i < 32 else 140 for i in range(64)]),
+    ]
+    fps = {
+        1: seq_a[0], 2: seq_a[1], 3: seq_a[2],
+        21: bytes(min(255, b + 20) for b in seq_a[0]),
+        22: bytes(min(255, b + 20) for b in seq_a[1]),
+        23: bytes(min(255, b + 20) for b in seq_a[2]),
+    }
+    assert clips._repeat_visual_event(2, 21, fps) is True
+
+    # Multi-corner (>=3) facecam_track filter expression
+    info = framing.LayoutInfo(
+        layout="split_cam",
+        src_width=1920,
+        src_height=1080,
+        face_box=(0, 0, 320, 240),
+        facecam_track=((0.0, 40, 20), (4.0, 1560, 20), (8.0, 1560, 820)),
+    )
+    graph, _ = framing.build_base_vertical_graph(info, 720, 1280, 30)
+    assert "if(lt(t,4.000),40,if(lt(t,8.000),1560,1560))" in graph
+    assert "if(lt(t,4.000),20,if(lt(t,8.000),20,820))" in graph

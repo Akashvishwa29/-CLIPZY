@@ -39,6 +39,14 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/></svg>
           <span class="nav-label">Compare</span>
         </button>
+        <button type="button" class="nav-item" data-view="trends" aria-current="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          <span class="nav-label">Trend Radar</span>
+        </button>
+        <button type="button" class="nav-item" data-view="planner" aria-current="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span class="nav-label">Planner &amp; Analytics</span>
+        </button>
         <button type="button" class="nav-item" data-view="clips" aria-current="false">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>
           <span class="nav-label">Generated Clips</span>
@@ -363,6 +371,43 @@
           </div>
           <div id="create-gallery-grid" class="gallery-grid"></div>
         </section>
+
+        <!-- Optional Long Highlight 16:9 Compilation -->
+        <details id="long-highlight-card" class="card" style="margin-top: 1.35rem">
+          <summary style="cursor:pointer; font-weight:700">Long Highlight Video (Horizontal 16:9 + Chapters)</summary>
+          <p class="hint" style="margin: 0.45rem 0 0.9rem">Uses the YouTube link or uploaded/selected video above to compile ranked highlights chronologically into a horizontal 16:9 MP4 with chapter markers.</p>
+          <div class="controls-grid">
+            <div class="control-group">
+              <label class="control-label" for="lh-segments">Highlight Segments (2–12)</label>
+              <input type="number" id="lh-segments" class="input-control" min="2" max="12" value="4">
+            </div>
+            <div class="control-group">
+              <label class="control-label" for="lh-seg-dur">Seconds Per Segment (8–60)</label>
+              <input type="number" id="lh-seg-dur" class="input-control" min="8" max="60" value="20">
+            </div>
+            <div class="control-group">
+              <label class="control-label" for="lh-resolution">Horizontal Resolution</label>
+              <select id="lh-resolution" class="input-control">
+                <option value="1080p">1080p (1920x1080)</option>
+                <option value="720p">720p (1280x720)</option>
+              </select>
+            </div>
+          </div>
+          <div class="v2-row" style="margin-top:0.85rem">
+            <button type="button" id="lh-generate-btn" class="btn-secondary">Compile Long Highlight 16:9</button>
+            <span id="lh-status-text" class="hint"></span>
+          </div>
+          <p id="lh-error" class="alert-err" hidden></p>
+          <div id="lh-result" style="margin-top:1rem" hidden>
+            <video id="lh-video" class="v2-video-wide" controls preload="metadata" playsinline></video>
+            <div class="v2-row" style="margin-top:0.65rem">
+              <a id="lh-download" class="btn-dl" download>Download 16:9 MP4</a>
+              <button type="button" id="lh-copy-chapters" class="btn-secondary">Copy YouTube Chapters</button>
+              <span id="lh-quality-badge" class="v2-badge"></span>
+            </div>
+            <pre id="lh-chapters-pre" class="v2-chapters-pre"></pre>
+          </div>
+        </details>
       </section>
 
       <!-- COMPARE VIEW -->
@@ -693,6 +738,113 @@
       </section>
 
       <!-- OVERVIEW VIEW -->
+      <section id="view-trends" aria-labelledby="trends-heading" hidden>
+        <div class="page-header">
+          <p class="eyebrow">Trend Intelligence</p>
+          <h1 id="trends-heading">Trend Radar.</h1>
+          <p>Permitted public feeds with transparent opportunity, confidence, and competition estimates.</p>
+        </div>
+        <div class="card" style="margin-top: 1.25rem">
+          <div class="v2-row">
+            <select id="trend-category" class="input-control" aria-label="Trend category" style="max-width:190px">
+              <option value="gaming">Gaming</option>
+              <option value="gta">GTA / Rockstar</option>
+              <option value="movies">Movies &amp; Entertainment</option>
+              <option value="news">Tech &amp; News</option>
+              <option value="memes">Memes &amp; Viral</option>
+              <option value="custom">Custom Topic</option>
+            </select>
+            <select id="trend-region" class="input-control" aria-label="Region" style="max-width:130px">
+              <option value="US">US</option>
+              <option value="IN">IN (India)</option>
+              <option value="GB">GB (UK)</option>
+            </select>
+            <input type="text" id="trend-query" class="input-control" placeholder="Custom topic search..." style="flex:1; min-width:180px">
+            <button type="button" id="trend-refresh-btn" class="btn-secondary">Refresh Live Feeds</button>
+            <span id="trend-provenance-badge" class="v2-badge">—</span>
+          </div>
+          <div id="trend-sources-health" class="v2-row" style="margin-top:0.75rem"></div>
+          <p id="trend-errors" class="hint" style="margin-top:0.5rem" hidden></p>
+        </div>
+
+        <div class="card" style="margin-top: 1.25rem">
+          <h2 class="section-subhead">What Should I Post Today?</h2>
+          <p class="hint" style="margin:0.2rem 0 0.75rem">Personalized using your active channel history and current scored feeds.</p>
+          <div id="trend-recs-grid" class="v2-grid"></div>
+        </div>
+
+        <div class="card" style="margin-top: 1.25rem">
+          <h2 class="section-subhead">Scored Trend Feed</h2>
+          <div id="trend-items-grid" class="v2-grid"></div>
+          <h3 class="section-subhead" style="margin-top:1.1rem">Recent Historical Snapshots</h3>
+          <div id="trend-history-list" class="hint" style="margin-top:0.4rem">No snapshots yet.</div>
+        </div>
+      </section>
+
+      <section id="view-planner" aria-labelledby="planner-heading" hidden>
+        <div class="page-header">
+          <p class="eyebrow">Creator Operations</p>
+          <h1 id="planner-heading">Content Planner &amp; Analytics.</h1>
+          <p>Channel-scoped schedule, cadence guardrails, local calendar export, and measured performance telemetry.</p>
+        </div>
+        <div id="planner-reminders-banner" class="card" style="margin-top:1.25rem" hidden>
+          <strong>Due Reminders</strong>
+          <div id="planner-reminders-list" class="hint" style="margin-top:0.35rem"></div>
+        </div>
+        <div class="v2-grid" style="margin-top:1.25rem">
+          <div class="card">
+            <h2 class="section-subhead">New Planned Video</h2>
+            <form id="planner-add-form" style="display:grid; gap:0.65rem; margin-top:0.75rem">
+              <input id="plan-title" class="input-control" placeholder="Video / Short title" required maxlength="140">
+              <div class="v2-row">
+                <select id="plan-format" class="input-control" style="flex:1">
+                  <option value="short">Short (9:16)</option>
+                  <option value="compare">Compare Short</option>
+                  <option value="long_highlight">Long Highlight (16:9)</option>
+                  <option value="reel">Instagram Reel</option>
+                </select>
+                <input id="plan-date" type="date" class="input-control" style="flex:1">
+              </div>
+              <input id="plan-notes" class="input-control" placeholder="Hook or edit notes (optional)">
+              <button type="submit" class="btn-secondary">Add to Channel Planner</button>
+              <p id="planner-warning" class="hint" hidden></p>
+            </form>
+          </div>
+          <div class="card">
+            <h2 class="section-subhead">Posting Cadence &amp; Reminders</h2>
+            <form id="planner-goals-form" style="display:grid; gap:0.65rem; margin-top:0.75rem">
+              <div class="v2-row">
+                <label style="flex:1">Daily limit <input id="goal-daily" type="number" min="1" max="20" value="2" class="input-control"></label>
+                <label style="flex:1">Weekly limit <input id="goal-weekly" type="number" min="1" max="100" value="7" class="input-control"></label>
+                <label style="flex:1">Reminder time <input id="goal-time" type="time" value="18:00" class="input-control"></label>
+              </div>
+              <div class="v2-row">
+                <button type="submit" class="btn-secondary">Save Limits</button>
+                <a id="planner-ics-btn" class="btn-secondary" href="/api/planner/export.ics">Export Calendar (.ics)</a>
+              </div>
+            </form>
+          </div>
+        </div>
+        <div class="card" style="margin-top:1.25rem">
+          <h2 class="section-subhead">Channel Schedule</h2>
+          <div id="planner-items-list" class="v2-grid"></div>
+        </div>
+        <div class="card" style="margin-top:1.25rem">
+          <div class="v2-row" style="justify-content:space-between">
+            <h2 class="section-subhead">Channel Analytics</h2>
+            <div class="v2-row">
+              <span id="analytics-prov-badge" class="v2-badge">—</span>
+              <button type="button" id="analytics-refresh-btn" class="btn-secondary">Refresh Stats</button>
+            </div>
+          </div>
+          <div id="analytics-cards" class="v2-grid"></div>
+          <h3 class="section-subhead" style="margin-top:1rem">Performance Recommendations</h3>
+          <div id="analytics-recs" class="v2-grid"></div>
+          <h3 class="section-subhead" style="margin-top:1rem">Missing / Gated Metrics</h3>
+          <div id="analytics-missing" class="hint" style="margin-top:0.35rem"></div>
+        </div>
+      </section>
+
       <section id="view-overview" aria-labelledby="overview-heading" hidden>
         <div class="page-header">
           <p class="eyebrow">Session Overview</p>
@@ -858,6 +1010,25 @@
           <h2 id="studio-history-title">Upload history</h2>
           <div id="studio-history" class="studio-list"></div>
         </section>
+        <details class="card studio-activity" id="instagram-optional-card">
+          <summary style="cursor:pointer; font-weight:700">Optional Instagram Reels Integration (Business / Creator only)</summary>
+          <p class="hint" style="margin:0.5rem 0">Manual MP4 download + Reels caption copy always works offline. Meta Graph API requires a Business or Creator account linked to a Facebook Page, <code>instagram_content_publish</code> permission, and a publicly reachable HTTPS video URL (max 50 posts/24h).</p>
+          <p id="ig-status-text" class="hint"></p>
+          <form id="ig-connect-form" class="v2-row" style="margin-top:0.5rem">
+            <input id="ig-user-id" class="input-control" placeholder="IG Business User ID" style="max-width:210px">
+            <input id="ig-access-token" type="password" class="input-control" placeholder="Graph API Access Token" style="flex:1; min-width:200px">
+            <button type="submit" class="btn-secondary">Save Instagram Token</button>
+            <button type="button" id="ig-disconnect-btn" class="btn-secondary" hidden>Disconnect</button>
+          </form>
+          <form id="ig-publish-form" style="display:grid; gap:0.55rem; margin-top:0.85rem">
+            <input id="ig-video-url" type="url" class="input-control" placeholder="Public HTTPS video_url (e.g., Blob/CDN link)">
+            <input id="ig-caption" class="input-control" maxlength="2200" placeholder="Instagram Reels caption &amp; hashtags">
+            <label class="studio-checkline"><input type="checkbox" id="ig-confirm-rights"> I own rights to this video and approve uploading it to Instagram.</label>
+            <label class="studio-checkline"><input type="checkbox" id="ig-confirm-pro"> This Instagram account is a Business or Creator account linked cleanly with Meta permissions.</label>
+            <button type="submit" class="btn-secondary" id="ig-publish-btn">Publish Reel via Graph API</button>
+            <p id="ig-publish-result" class="hint"></p>
+          </form>
+        </details>
       </section>
 
       <!-- SETTINGS / ENGINE STATUS VIEW -->
@@ -889,5 +1060,6 @@
   <script src="/static/app.js"></script>
   <script src="/static/compare.js"></script>
   <script src="/static/youtube.js"></script>
+  <script src="/static/v2.js"></script>
 </body>
 </html>

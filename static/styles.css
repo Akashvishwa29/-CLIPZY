@@ -1265,3 +1265,56 @@ progress::-moz-progress-bar {
   border-radius: 0.7rem;
 }
 .studio-job progress { width: 100%; accent-color: #a78bfa; }
+
+/* Clipzy V2 Panels: Trend Radar, Planner & Analytics, Long Highlight, Optional Instagram */
+.v2-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.v2-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+.v2-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+}
+.v2-badge-live { color: #22C55E; border-color: rgba(34, 197, 94, 0.45); }
+.v2-badge-cached { color: #A78BFA; border-color: rgba(139, 92, 246, 0.45); }
+.v2-badge-est { color: #F59E0B; border-color: rgba(245, 158, 11, 0.45); }
+.v2-badge-local { color: #38BDF8; border-color: rgba(56, 189, 248, 0.45); }
+.v2-card-item {
+  border: 1px solid var(--border);
+  background: rgba(13, 16, 27, 0.7);
+  border-radius: 12px;
+  padding: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.v2-video-wide {
+  width: 100%;
+  max-height: 360px;
+  border-radius: 10px;
+  background: #05060B;
+}
+.v2-chapters-pre {
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.84rem;
+  white-space: pre-wrap;
+  margin: 0.5rem 0;
+}

@@ -10,7 +10,13 @@ from typing import Optional
 from .advanced_editing import AdvancedSettings
 from .editing_job import cloud_enabled
 
-IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+
+def _env_flag(name: str) -> bool:
+    val = os.environ.get(name, "").strip().lower()
+    return bool(val) and val not in {"0", "false", "no", "off"}
+
+
+IS_VERCEL = _env_flag("VERCEL") or _env_flag("VERCEL_ENV")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _DEFAULT_ASSETS_DIR = PROJECT_ROOT / "assets"

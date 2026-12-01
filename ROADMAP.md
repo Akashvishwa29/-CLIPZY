@@ -65,28 +65,25 @@ Pass account isolation tests and watermark render checks. Live authorization is 
 
 ### Phase 5 — Trend Radar
 
-**MISSING** — permitted live sources, gaming/GTA/movies/news/memes/custom topics, historical snapshots, opportunity and confidence scoring, competition estimates, tailored recommendations, “What Should I Post Today?”, source health, quota protection, and caching.
-
-Check current official Google Trends access first. Use permitted RSS or other supported free sources as appropriate. Retrieve actual data from at least two permitted free sources when available. Label each result as live, cached, estimated, or fixture and disclose score inputs.
+**WORKING** (`clipper/trends.py`, `clipper/v2_web.py`, `/trends` view) — retrieves permitted public RSS/JSON feeds (Google Trends Daily RSS, Google News Topic RSS, IGN Games RSS, Hacker News official Firebase API) across gaming, GTA, movies, news, memes, and custom queries. Persists historical snapshots and source health in SQLite (`.work/v2_studio.db`), enforces 15-minute caching + error cooldowns + daily request quotas, discloses `live` / `cached` / `estimated` provenance and explicit `score_inputs`, and generates `"What Should I Post Today?"` recommendations tailored to the active channel.
 
 ### Phase 6 — Planner and analytics
 
-**MISSING** — content calendar, saved ideas, channel-wise plans, posting limits, optional reminders, actual YouTube channel analytics, and performance recommendations. Existing Studio upload history tracks uploads and processing. Add planner persistence and channel-scoped analytics only after channel isolation is in place. Test persistence and attribution and explicitly identify missing metrics.
+**WORKING** (`clipper/planner.py`, `clipper/v2_web.py`, `/planner` view) — provides channel-scoped content scheduling (`idea`, `planned`, `ready`, `uploaded`), daily/weekly posting limit warnings, due local reminders, `.ics` calendar export, and channel-scoped Analytics combining local Studio telemetry (`retained_drafts_count`, `channel_uploads_completed`) with official YouTube Data API v3 stats when authorized. Explicitly marks `watch_time_hours`, `ctr_and_impressions`, and `audience_retention_curve` as unavailable unless `yt-analytics.readonly` scope is granted. Live YouTube API stats require user OAuth authorization.
 
 ### Phase 7 — Long highlight videos
 
-**MISSING** — optional horizontal compilation, chapters, and captions. Reuse established processing and validate an actual decoded horizontal MP4 alongside existing vertical Shorts regressions.
+**WORKING** (`clipper/long_highlight.py`, `clipper/v2_web.py`, Create Clips UI card) — optional horizontal `16:9` (`1920x1080` / `1280x720`) compilation ordering top highlights chronologically with remapped captions, optional channel watermark, embedded `FFMETADATA1` MP4 chapters, copyable YouTube chapter timestamps, and automatic `quality_review.py` verification.
 
 ### Phase 8 — Optional Instagram
 
-**MISSING** — Instagram publishing. Account eligibility and official access are **UNVERIFIED**. Check official account type requirements and permissions before implementation. Preserve manual MP4 export and user-initiated review.
+**PARTIALLY IMPLEMENTED** (`clipper/instagram.py`, `clipper/v2_web.py`, Studio card) — optional loopback-protected Meta Graph API integration storing credentials in macOS Keychain, enforcing Business/Creator account eligibility, rights/eligibility approval gates, and public HTTPS `video_url` requirements while keeping manual MP4 download and Reels caption copy always available. Live Meta publish remains **BLOCKED / UNVERIFIED** without a user Meta Business/Creator token and public `video_url`.
 
 ## Existing issues and priorities
 
-1. **BROKEN for literal false values in cloud detection** — `clipper/config.py` and `clipper/cloud_blob.py` interpret any nonempty `VERCEL` value as true, including `0`. `Dockerfile.vercel` uses `VERCEL=0` during asset preparation. Verify container effects separately before a scoped repair.
-2. **PARTIALLY IMPLEMENTED cloud Compare upload limit** — the UI describes a combined cap but checks each file independently. The current V2 plan keeps local generation and the existing cloud path in regression scope.
-3. **Duplicate implementation risk** — existing clip selection, effect budgets, Studio approvals, SQLite storage, and MP4 validators are starting points for V2. Existing validators differ in purpose today. Compare their contracts before consolidating them.
-4. **Pending specification reconciliation** — merge the referenced master specification once it is visible. Continue from the supplied phased brief and explicit synthetic fixture requirements where behavior is defined.
+1. **FIXED for literal false values in cloud detection** — `_env_flag` in `clipper/config.py` and `clipper/cloud_blob.py` now parses `"0"`, `"false"`, `"no"`, `"off"`, and `""` as `False`.
+2. **FIXED for cloud Compare upload limit** — `static/compare.js` checks combined `sizeA + sizeB > 4 * 1024 * 1024` matching the UI error message.
+3. **REMAINING real-footage limits** — Real GTA V/GTA VI recordings, live YouTube OAuth consent, YouTube Analytics API (`yt-analytics.readonly`), and live Meta Business API publish remain outside offline test automation until user accounts/footage are supplied.
 
 ## Final acceptance
 

@@ -545,14 +545,17 @@
     const isCloud = Boolean(window.clipzyCloudMode && window.clipzyCloudMode());
     const fA = slotA.fileEl.files && slotA.fileEl.files[0];
     const fB = slotB.fileEl.files && slotB.fileEl.files[0];
-    if (isCloud && slotMode.a === "upload" && fA && fA.size > 4 * 1024 * 1024) {
-      slotA.errEl.textContent = "Cloud uploads are limited to 4 MB combined per request on Vercel Hobby. Use a YouTube URL or smaller clips.";
-      slotA.errEl.hidden = false;
-      return;
-    }
-    if (isCloud && slotMode.b === "upload" && fB && fB.size > 4 * 1024 * 1024) {
-      slotB.errEl.textContent = "Cloud uploads are limited to 4 MB combined per request on Vercel Hobby. Use a YouTube URL or smaller clips.";
-      slotB.errEl.hidden = false;
+    const sizeA = slotMode.a === "upload" && fA ? fA.size : 0;
+    const sizeB = slotMode.b === "upload" && fB ? fB.size : 0;
+    if (isCloud && sizeA + sizeB > 4 * 1024 * 1024) {
+      const msg = "Cloud uploads are limited to 4 MB combined per request on Vercel Hobby. Use YouTube URLs or smaller clips.";
+      if (sizeA >= sizeB && sizeA > 0) {
+        slotA.errEl.textContent = msg;
+        slotA.errEl.hidden = false;
+      } else {
+        slotB.errEl.textContent = msg;
+        slotB.errEl.hidden = false;
+      }
       return;
     }
 

@@ -40,6 +40,7 @@ from .meme_history import MemeHistoryStore
 from .meme_providers import get_provider_statuses
 from .pipeline import run_local_pipeline, run_url_or_local_pipeline
 from . import youtube_web
+from . import v2_web
 from .youtube_review import make_context
 
 logger = logging.getLogger("clipper.web")
@@ -67,6 +68,8 @@ async def _lifespan(_app: FastAPI):
 
 app = FastAPI(title="AI Viral Clipper", lifespan=_lifespan)
 app.include_router(youtube_web.router)
+app.include_router(v2_web.router)
+app.include_router(v2_web.ig_router)
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -153,6 +156,9 @@ def _compute_session_stats(clips: List[Dict[str, Any]]) -> Dict[str, Any]:
 @app.get("/")
 @app.get("/compare")
 @app.get("/overview")
+@app.get("/trends")
+@app.get("/planner")
+@app.get("/analytics")
 @app.get("/clips")
 @app.get("/settings")
 @app.get("/youtube")
@@ -287,6 +293,9 @@ def _stream_worker_events(start_worker: Callable[[Callable[[Dict[str, Any]], Non
         if item is None:
             break
         yield (json.dumps(item) + "\n").encode("utf-8")
+
+
+v2_web._LONG_STREAM_FN = _stream_worker_events
 
 
 def _run_job_worker(

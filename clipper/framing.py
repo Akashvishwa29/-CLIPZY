@@ -164,7 +164,7 @@ def detect_layout(
             clusters.append([d])
 
     best = max(clusters, key=lambda c: len({x["frame"] for x in c}))
-    switch = None
+    switch_waypoints = None
     if track_subject:
         corner_runs = []
         for cluster in clusters:
@@ -174,18 +174,21 @@ def detect_layout(
                             for item in cluster)):
                 corner_runs.append((indices[0], indices[-1], cluster))
         corner_runs.sort(key=lambda run: run[0])
-        if len(corner_runs) == 2:
-            first, second = corner_runs
-            first_width = float(np.median([item["fw"] for item in first[2]]))
-            second_width = float(np.median([item["fw"] for item in second[2]]))
-            if (first[1] + 1 == second[0] and second[1] - first[0] + 1 >= 0.75 * valid
-                    and 0.7 <= second_width / first_width <= 1.4):
-                best = first[2] + second[2]
-                switch = (
-                    round(second[0] * (end - start) / count, 3),
-                    [(float(np.median([item["cx"] for item in cluster])),
-                      float(np.median([item["cy"] for item in cluster]))) for cluster in (first[2], second[2])],
-                )
+        if len(corner_runs) >= 2:
+            contiguous = all(corner_runs[k][1] + 1 == corner_runs[k + 1][0] for k in range(len(corner_runs) - 1))
+            span = corner_runs[-1][1] - corner_runs[0][0] + 1
+            widths = [float(np.median([item["fw"] for item in run[2]])) for run in corner_runs]
+            consistent = widths[0] > 0 and all(0.7 <= w / widths[0] <= 1.4 for w in widths[1:])
+            if contiguous and span >= 0.75 * valid and consistent:
+                best = [item for run in corner_runs for item in run[2]]
+                switch_waypoints = [
+                    (
+                        0.0 if idx == 0 else round(run[0] * (end - start) / count, 3),
+                        float(np.median([item["cx"] for item in run[2]])),
+                        float(np.median([item["cy"] for item in run[2]])),
+                    )
+                    for idx, run in enumerate(corner_runs)
+                ]
     frame_hits = len({x["frame"] for x in best})
     conf = round(frame_hits / max(1, valid), 2)
     if frame_hits < max(3, int(0.35 * valid)):
@@ -234,10 +237,9 @@ def detect_layout(
         )
 
     facecam_track = ()
-    if switch:
-        time, centers = switch
-        crop_x, crop_y = crop_origin(*centers[0])
-        facecam_track = ((0.0, crop_x, crop_y), (time, *crop_origin(*centers[1])))
+    if switch_waypoints:
+        facecam_track = tuple((t_pt, *crop_origin(wx, wy)) for t_pt, wx, wy in switch_waypoints)
+        crop_x, crop_y = facecam_track[0][1], facecam_track[0][2]
     else:
         crop_x, crop_y = crop_origin(cx, cy)
 
@@ -269,10 +271,16 @@ def build_base_vertical_graph(
         cx, cy, cw, ch = layout_info.face_box
         cam_x, cam_y = str(cx), str(cy)
         if layout_info.facecam_track:
-            _, initial_x, initial_y = layout_info.facecam_track[0]
-            switch, next_x, next_y = layout_info.facecam_track[1]
-            cam_x = f"'if(lt(t,{switch:.3f}),{initial_x},{next_x})'"
-            cam_y = f"'if(lt(t,{switch:.3f}),{initial_y},{next_y})'"
+            track = layout_info.facecam_track
+            expr_x = str(track[-1][1])
+            expr_y = str(track[-1][2])
+            for idx in range(len(track) - 2, -1, -1):
+                _, px, py = track[idx]
+                next_t = track[idx + 1][0]
+                expr_x = f"if(lt(t,{next_t:.3f}),{px},{expr_x})"
+                expr_y = f"if(lt(t,{next_t:.3f}),{py},{expr_y})"
+            cam_x = f"'{expr_x}'"
+            cam_y = f"'{expr_y}'"
         cam_h = (int(out_height * split_cam_fraction) // 2) * 2
         game_h = out_height - cam_h
         game_chain = f"scale={out_width}:{game_h}:force_original_aspect_ratio=increase,crop={out_width}:{game_h},setsar=1"

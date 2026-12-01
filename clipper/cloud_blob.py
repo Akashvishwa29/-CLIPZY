@@ -14,13 +14,14 @@ logger = logging.getLogger("clipper.cloud_blob")
 _BLOB_HOST_RE = re.compile(r"^[a-z0-9-]+\.(?:public|private)\.blob\.vercel-storage\.com$", re.IGNORECASE)
 
 
+def _env_flag(name: str) -> bool:
+    val = os.environ.get(name, "").strip().lower()
+    return bool(val) and val not in {"0", "false", "no", "off"}
+
+
 def cloud_streaming_enabled() -> bool:
     """Return True when running on stateless serverless/container cloud (e.g. Vercel)."""
-    return bool(
-        os.environ.get("VERCEL")
-        or os.environ.get("VERCEL_ENV")
-        or os.environ.get("CLOUD_STREAMING", "").strip().lower() in {"1", "true", "yes"}
-    )
+    return _env_flag("VERCEL") or _env_flag("VERCEL_ENV") or _env_flag("CLOUD_STREAMING")
 
 
 def blob_enabled() -> bool:
