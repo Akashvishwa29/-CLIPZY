@@ -29,7 +29,7 @@ The installer creates a `.venv` and installs the Python dependencies. The launch
 
 ## Use the browser app
 
-1. **Create Clips.** Open Create Clips and select a local video or paste an authorized YouTube replay URL. Set the quantity and duration, then select **Generate Clips**.
+1. **Create Clips.** Open Create Clips and select a local video or paste an authorized YouTube replay URL. Set the quantity and duration, then select **Generate Clips**. In **Advanced Settings**, use **Clipping mode** to prioritize Viral Moments, group related speech with Theme-Based, or assemble a Story Mode sequence around a detected highlight. Smart Auto is the default. The speech-based modes may return fewer clips when there are too few distinct excerpts.
 2. **Compare.** Open Compare and provide Video A and Video B. Each source can be a local video or an authorized YouTube replay URL. Choose the layout, quantity, and duration, then select **Generate Comparison Clips**.
 3. **Preview and download.** Review the results in Generated Clips and download the MP4s you want before ending the session. Browser previews use temporary session storage.
 

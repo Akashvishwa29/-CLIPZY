@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 from .analyze import HighlightCandidate
+from .clip_sequences import select_sequences
 from .config import CLIP_MAX_SEC, CLIP_MIN_SEC, CLIP_TARGET_SEC, MIN_GAP_BETWEEN_CLIPS_SEC
 from .transcribe import TranscriptionResult, WordTimestamp
 
@@ -22,9 +23,13 @@ class SelectedClip:
     confidence: float
     title: str
     signals: dict[str, float] = field(default_factory=dict)
+    source_spans: tuple[tuple[float, float], ...] = ()
 
     def to_dict(self) -> Dict:
-        return asdict(self)
+        record = asdict(self)
+        if not self.source_spans:
+            record.pop("source_spans")
+        return record
 
 
 def _snap_boundaries(
@@ -106,6 +111,22 @@ def _snap_boundaries(
     return round(start, 2), round(end, 2)
 
 
+def _repeat_visual_event(first: int, second: int, fingerprints: dict[int, bytes]) -> bool:
+    starts = (first - 1, second - 1)
+    if any(start + offset not in fingerprints for start in starts for offset in range(3)):
+        return False
+
+    def difference(a: bytes, b: bytes) -> float:
+        return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
+
+    a, b = ([fingerprints[start + offset] for offset in range(3)] for start in starts)
+    # A static camera can recur across different spoken moments. Require motion
+    # within both sequences before treating a near-match as repeated footage.
+    return (max(difference(a[0], a[1]), difference(a[1], a[2])) >= 5
+            and max(difference(b[0], b[1]), difference(b[1], b[2])) >= 5
+            and all(difference(x, y) <= 3 for x, y in zip(a, b)))
+
+
 def select_clips_with_report(
     candidates: List[HighlightCandidate],
     transcript: TranscriptionResult,
@@ -116,6 +137,7 @@ def select_clips_with_report(
     min_score: float = 38.0,
     scene_aware: bool = False,
     clipping_mode: str = "smart_auto",
+    visual_fingerprints: Optional[dict[int, bytes]] = None,
 ) -> Tuple[List[SelectedClip], str]:
     """
     Pick non-overlapping clips matching requested quantity and duration.
@@ -162,11 +184,38 @@ def select_clips_with_report(
             max_dur = min(90.0, tgt_dur + 1.0)
             strict_t = tgt_dur
 
+    if clipping_mode in ("theme_based", "story_mode"):
+        label = "Theme-Based" if clipping_mode == "theme_based" else "Story Mode"
+        sequences = select_sequences(
+            transcript.segments, sorted_cands, video_duration, clipping_mode,
+            min_dur, tgt_dur, max_dur, max_clips or 10,
+        )
+        if not sequences:
+            notes.append(f"{label} found insufficient distinct speech and supporting evidence for the selected duration.")
+        elif max_clips and len(sequences) < max_clips:
+            notes.append(f"{label} found {len(sequences)} of {max_clips} requested clips.")
+        selected = []
+        for index, (parts, anchor) in enumerate(sequences, 1):
+            spans = tuple((part.start, part.end) for part in parts)
+            selected.append(SelectedClip(
+                clip_id=f"clip_{index:02d}", start=spans[0][0], end=spans[-1][1],
+                duration=round(sum(end - start for start, end in spans), 2),
+                main_event_time=anchor.main_event_time if anchor else spans[0][0],
+                category=clipping_mode, score=anchor.score if anchor else 0.0,
+                confidence=anchor.confidence if anchor else 0.0,
+                signals=anchor.signals if anchor else {},
+                reason=f"{label} selected {len(spans)} distinct excerpts in source order.",
+                title=" ".join(parts[0].text.split()[:6]).strip(".,!?।") or label,
+                source_spans=spans,
+            ))
+        return selected, " ".join(notes)
+
     pre_sec = tgt_dur * 0.55
     post_sec = tgt_dur * 0.45
 
     chosen: List[SelectedClip] = []
     auto_cap = 10 if max_clips is None else max_clips
+    repeats_skipped = 0
 
     for cand in sorted_cands:
         if len(chosen) >= 1 and cand.score < min_score:
@@ -213,6 +262,12 @@ def select_clips_with_report(
         )
         if overlaps:
             continue
+        if clipping_mode == "viral_moments" and visual_fingerprints and any(
+            _repeat_visual_event(int(cand.main_event_time), int(prior.main_event_time), visual_fingerprints)
+            for prior in chosen
+        ):
+            repeats_skipped += 1
+            continue
 
         clip_words = [w.word for w in all_words if w.end >= s and w.start <= e]
         title = " ".join(clip_words[:6]).strip(".,!?") if clip_words else cand.category.replace("_", " ").title()
@@ -236,6 +291,9 @@ def select_clips_with_report(
     chosen.sort(key=lambda c: c.start)
     for idx, clip in enumerate(chosen, start=1):
         clip.clip_id = f"clip_{idx:02d}"
+
+    if repeats_skipped:
+        notes.append(f"Skipped {repeats_skipped} repeated visual moments.")
 
     if max_clips is not None and len(chosen) < max_clips:
         notes.append(

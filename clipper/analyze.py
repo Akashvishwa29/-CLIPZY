@@ -107,6 +107,7 @@ def _compute_visual_signals_chunked(
     duration: float,
     profile: RenderProfile,
     on_progress: Optional[Callable[[float, str], None]] = None,
+    visual_fingerprints: Optional[dict[int, bytes]] = None,
 ) -> Tuple[np.ndarray, np.ndarray, List[float]]:
     """
     Analyze the ENTIRE video in manageable chunks via downscaled FFmpeg raw gray frames:
@@ -125,6 +126,10 @@ def _compute_visual_signals_chunked(
     # Using fixed square/16:9 height makes rawvideo parsing trivial & fast:
     h = max(90, (int(w * 9 / 16) // 2) * 2)
     frame_bytes = w * h
+    if visual_fingerprints is not None:
+        row_edges = np.linspace(0, h, 10, dtype=int)
+        col_edges = np.linspace(0, w, 17, dtype=int)
+        grid_sizes = np.diff(row_edges)[:, None] * np.diff(col_edges)[None, :]
 
     num_chunks = max(1, int(math.ceil(duration / ANALYSIS_CHUNK_SEC)))
     for c_idx in range(num_chunks):
@@ -167,6 +172,10 @@ def _compute_visual_signals_chunked(
                 buf[f_idx * frame_bytes : (f_idx + 1) * frame_bytes], dtype=np.uint8
             ).reshape(h, w)
             sec = min(n_sec - 1, int(t0 + f_idx / fps))
+            if visual_fingerprints is not None and sec not in visual_fingerprints:
+                # Keep a small grayscale grid per sampled second, not decoded frames.
+                grid = np.add.reduceat(np.add.reduceat(frame, row_edges[:-1], axis=0), col_edges[:-1], axis=1)
+                visual_fingerprints[sec] = (grid // grid_sizes).astype(np.uint8).tobytes()
             mean_luma = float(frame.mean())
             if mean_luma < 14.0:
                 dark[sec] = max(dark[sec], 1.0)
@@ -250,6 +259,7 @@ def analyze_video_highlights(
     profile: RenderProfile,
     heatmap: Optional[List[Dict[str, float]]] = None,
     on_progress: Optional[Callable[[float, str], None]] = None,
+    visual_fingerprints: Optional[dict[int, bytes]] = None,
 ) -> List[HighlightCandidate]:
     """
     Scan the entire source video in chunks and produce non-overlapping highlight candidates
@@ -257,7 +267,9 @@ def analyze_video_highlights(
     scene cuts, speech signals, and optional YouTube heatmap replay spikes.
     """
     energy, jump, hype = _compute_audio_signals(wav_path, duration)
-    motion, dark, scene_cuts = _compute_visual_signals_chunked(video_path, duration, profile, on_progress)
+    motion, dark, scene_cuts = _compute_visual_signals_chunked(
+        video_path, duration, profile, on_progress, visual_fingerprints,
+    )
     speech_rate, kw_score = _compute_speech_signals(transcript, duration)
 
     n_sec = len(energy)

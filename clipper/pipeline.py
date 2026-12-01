@@ -15,6 +15,7 @@ from .advanced_editing import (Transition, audio_filter, effect_budget, verify_a
                                validate_advanced_mp4, validate_effect_plan)
 from .analyze import analyze_audio_and_heatmap_windows, analyze_video_highlights
 from .captions import build_advanced_caption_track, build_caption_cues, build_caption_overlay_track
+from .clip_timeline import SourceSection, join_sections, remap_timeline
 from .clips import SelectedClip, select_clips_with_report
 from .editing_job import attach_job, editing_job, record_job
 from .config import (
@@ -84,7 +85,9 @@ def _is_valid_mp4(path: Path) -> bool:
 
 
 def _cleanup_temp_artifacts(job_work: Path) -> None:
-    """Remove bulky intermediate PNGs while keeping logs, EDLs, and job_state.json."""
+    """Remove bulky intermediates while keeping logs, EDLs, and job state."""
+    for joined in job_work.glob("clip_*/joined_source.mkv"):
+        joined.unlink(missing_ok=True)
     for png in job_work.glob("clip_*/captions/*.png"):
         png.unlink(missing_ok=True)
 
@@ -197,8 +200,20 @@ def _render_single_clip(
     on_status: Optional[Callable[..., None]],
     completed_so_far: int,
     history: Optional[MemeHistoryStore] = None,
+    sequence_sources: Optional[list[SourceSection]] = None,
 ) -> Dict[str, Any]:
     base_pct = 0.68 + (idx - 1) / max(1, total_clips) * 0.30
+
+    source_clip = clip
+    if clip.source_spans:
+        source_work = clip_work / "joined_source.mkv"
+        sections = sequence_sources or [
+            (source_video, start, end - start) for start, end in clip.source_spans
+        ]
+        join_sections(sections, source_work, profile.fps, has_audio)
+        source_video = source_work
+        local_start, local_end = 0.0, clip.duration
+        clip, transcript = remap_timeline(clip, transcript)
 
     advanced = opts.advanced if opts.advanced_editing_enabled else None
     if advanced and advanced.smart_reframing:
@@ -383,10 +398,10 @@ def _render_single_clip(
     edl = EditDecisionList(
         clip_id=clip.clip_id,
         source_video=source_label,
-        source_start=clip.start,
-        source_end=clip.end,
+        source_start=source_clip.start,
+        source_end=source_clip.end,
         clip_duration=clip.duration,
-        main_event_source_time=clip.main_event_time,
+        main_event_source_time=source_clip.main_event_time,
         main_event_clip_time=round(max(0.0, min(clip.duration, clip.main_event_time - clip.start)), 2),
         layout=layout_info.layout,
         output_resolution=f"{profile.output_width}x{profile.output_height}",
@@ -399,6 +414,7 @@ def _render_single_clip(
         meme_overlays=meme_overlays,
         sfx_events=sfx_events,
         advanced_editing_enabled=advanced is not None,
+        source_spans=source_clip.source_spans,
         audio_mixing={"filter": audio_filter(advanced, clip.duration), "sfx_count": len(sfx_events)},
     )
     edl_path = edl.save(clip_work / "edl.json")
@@ -414,7 +430,7 @@ def _render_single_clip(
     })
 
     return {
-        **clip.to_dict(),
+        **source_clip.to_dict(),
         "output_mp4": str(out_mp4),
         "encoder": used_enc,
         "layout": layout_info.layout,
@@ -518,7 +534,7 @@ def _run_long_youtube_audio_first(
         candidates = analyze_audio_and_heatmap_windows(wav_path, duration, heatmap=heatmap, top_k=target_pool, window_pad=win_pad)
         _check_cancel()
 
-        if options.enable_captions:
+        if options.enable_captions or options.clipping_mode in ("theme_based", "story_mode"):
             _emit_status(on_status, 0.42, f"Transcribing top {len(candidates)} candidate windows...", stage="Transcribing audio", requested_clips=req_clips)
             win_bounds = [(c.start, c.end) for c in candidates]
             transcript = transcribe_audio_windows(
@@ -579,15 +595,18 @@ def _run_long_youtube_audio_first(
                 completed_clips=len(rendered_records),
                 requested_clips=len(selected),
             )
-            sec_mp4, sec_offset = fetch_youtube_section(
-                url=url,
-                start=clip.start,
-                end=clip.end,
-                out_mp4=clip_work / "section_src.mp4",
-                full_wav_16k=full_wav_arr,
-                cancel_event=cancel_event,
-            )
-            local_start = max(0.0, clip.start - sec_offset)
+            sections: list[SourceSection] = []
+            spans = clip.source_spans or ((clip.start, clip.end),)
+            for number, (start, end) in enumerate(spans):
+                section_path, offset = fetch_youtube_section(
+                    url=url, start=start, end=end,
+                    out_mp4=clip_work / (
+                        f"section_{number}_{start:.2f}_{end:.2f}.mp4" if clip.source_spans else "section_src.mp4"
+                    ),
+                    full_wav_16k=full_wav_arr, cancel_event=cancel_event,
+                )
+                sections.append((section_path, max(0.0, start - offset), end - start))
+            sec_mp4, local_start, _ = sections[0]
             local_end = local_start + clip.duration
             rec = _render_single_clip(
                 clip=clip,
@@ -607,8 +626,11 @@ def _run_long_youtube_audio_first(
                 on_status=on_status,
                 completed_so_far=len(rendered_records),
                 history=history,
+                sequence_sources=sections if clip.source_spans else None,
             )
-            sec_mp4.unlink(missing_ok=True)
+            for section_path, _, _ in sections:
+                section_path.unlink(missing_ok=True)
+                section_path.with_suffix(".offset").unlink(missing_ok=True)
             rendered_records.append(rec)
 
         _cleanup_temp_artifacts(job_work)
@@ -625,6 +647,7 @@ def _run_long_youtube_audio_first(
         )
         return state
     except Exception as exc:
+        _cleanup_temp_artifacts(job_work)
         state["status"] = "cancelled" if isinstance(exc, JobCancelled) else "failed"
         state["error"] = str(exc)
         _write_json(state_file, state)
@@ -713,6 +736,7 @@ def run_local_pipeline(
 
         _check_cancel()
         _emit_status(on_status, 0.46, "Analyzing full video for highlights", stage="Finding highlights", requested_clips=req_clips)
+        visual_fingerprints: Optional[dict[int, bytes]] = {} if opts.clipping_mode == "viral_moments" else None
         candidates = analyze_video_highlights(
             video_path=info.path,
             wav_path=wav_path,
@@ -720,6 +744,7 @@ def run_local_pipeline(
             duration=info.duration,
             profile=profile,
             heatmap=info.heatmap,
+            visual_fingerprints=visual_fingerprints,
             on_progress=lambda p, m: _emit_status(
                 on_status, 0.46 + p * 0.18, m, stage="Finding highlights", requested_clips=req_clips
             ),
@@ -746,6 +771,7 @@ def run_local_pipeline(
             automatic_duration=opts.automatic_duration,
             scene_aware=opts.advanced_editing_enabled,
             clipping_mode=opts.clipping_mode,
+            visual_fingerprints=visual_fingerprints,
         )
         state["selection_note"] = sel_note
         _write_json(job_work / "selected_clips.json", [c.to_dict() for c in selected])
@@ -771,6 +797,9 @@ def run_local_pipeline(
                 same_clip = (
                     abs(float(edl_prev.get("source_start", -1)) - clip.start) < 0.05
                     and abs(float(edl_prev.get("source_end", -1)) - clip.end) < 0.05
+                    and edl_prev.get("source_spans", []) == [list(span) for span in clip.source_spans]
+                    and (not clip.source_spans
+                         or edl_prev.get("main_event_source_time") == clip.main_event_time)
                     and not edl_prev.get("advanced_editing_enabled", False)
                     and edl_prev.get("output_resolution") == f"{profile.output_width}x{profile.output_height}"
                 )
@@ -836,6 +865,7 @@ def run_local_pipeline(
         return state
 
     except Exception as exc:
+        _cleanup_temp_artifacts(job_work)
         state["status"] = "cancelled" if isinstance(exc, JobCancelled) else "failed"
         state["error"] = str(exc)
         _write_json(state_file, state)

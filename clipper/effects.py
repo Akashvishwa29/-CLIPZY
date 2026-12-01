@@ -189,7 +189,10 @@ def plan_memes_and_sfx(
             # Determine actual FFmpeg insert mode matching asset format & context
             fmt = cand.media_format
             if fmt == "mp4":
-                if not advanced and (meme_format == "cutaway" or (moment.recommended_technique == "cutaway" and not cutaway_used and clip.duration >= 12.0)) and not cutaway_used:
+                if not advanced and not clip.source_spans and not cutaway_used and (
+                    meme_format == "cutaway"
+                    or (moment.recommended_technique == "cutaway" and clip.duration >= 12.0)
+                ):
                     mode = "cutaway"
                     cutaway_used = True
                 else:

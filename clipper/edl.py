@@ -72,9 +72,13 @@ class EditDecisionList:
     sfx_events: List[SfxEvent] = field(default_factory=list)
     audio_mixing: Dict[str, Any] = field(default_factory=dict)
     advanced_editing_enabled: bool = False
+    source_spans: tuple[tuple[float, float], ...] = ()
 
     def to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+        record = asdict(self)
+        if not self.source_spans:
+            record.pop("source_spans")
+        return record
 
     def save(self, path: Path) -> Path:
         validate_edl(self)
@@ -93,6 +97,17 @@ def validate_edl(edl: EditDecisionList) -> None:
         raise ValueError(
             f"main_event_clip_time {edl.main_event_clip_time} outside [0, {edl.clip_duration}]"
         )
+
+    if edl.source_spans:
+        previous = edl.source_start
+        length = 0.0
+        for start, end in edl.source_spans:
+            if start < previous or end <= start or end > edl.source_end:
+                raise ValueError("Invalid ordered source spans.")
+            previous = end
+            length += end - start
+        if abs(length - edl.clip_duration) > 0.05:
+            raise ValueError("Source spans do not match the clip duration.")
 
     for z in edl.zoom_events:
         if z.start < 0 or z.end <= z.start or z.end > edl.clip_duration + 0.1:

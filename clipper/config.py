@@ -60,7 +60,7 @@ VALID_MEME_SOURCES = {"auto", "vlipsy", "giphy", "local", "kapwing"}
 VALID_MEME_INTENSITIES = {"off", "low", "medium", "high"}
 VALID_MEME_FORMATS = {"auto", "video", "gif", "overlay", "cutaway"}
 VALID_MEME_STYLES = {"auto", "funny", "gaming", "hinglish", "shock", "fail", "savage", "reaction"}
-CLIPPING_MODES = ("smart_auto", "viral_moments")
+CLIPPING_MODES = ("smart_auto", "viral_moments", "theme_based", "story_mode")
 
 
 @dataclass
