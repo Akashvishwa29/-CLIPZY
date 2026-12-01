@@ -38,9 +38,9 @@ Retain the Phase 0 silent-event and standard-workflow evidence as regression bas
 | Feature | Status | Existing behavior or gap |
 | --- | --- | --- |
 | Independent advanced editing and disabled-effect controls | WORKING | Create and Compare already have default-off controls and local-only operation. Retest both states as editing paths change. |
-| Word-level cutting and smart hooks | PARTIALLY IMPLEMENTED | Source ranges snap to speech and may use scene boundaries. Internal word-level editing and evidence-backed hook selection need coverage. |
+| Word-level cutting and smart hooks | PARTIALLY IMPLEMENTED | Opt-in Create Clips controls refine source boundaries and start on evidenced spoken hooks without changing the clip duration or moving a protected highlight out of view. General internal word removal remains outside this implementation. |
 | Hindi and Roman Hinglish | WORKING | Local transcription and transliteration exist. Verify Hindi audio, Roman output, and gaming-term preservation with approved samples. |
-| Dynamic facecam | PARTIALLY IMPLEMENTED | Facecam detection and reframing exist. Validate moving and switching facecam behavior before adding controls. |
+| Dynamic facecam | PARTIALLY IMPLEMENTED | Advanced Smart Reframing can follow one confident switch between two distinct corner positions. Continuous corner movement and ambiguous layouts still use existing framing behavior. |
 | Contextual memes, smart zoom, and audio processing | WORKING | Shared local effects, optional provider ranking, duration-scaled budgets, zooms, and audio processing exist. Disabled effects must skip execution. Live licensed provider behavior is **UNVERIFIED**. |
 
 ### Phase 3 — Automatic quality review

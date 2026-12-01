@@ -126,3 +126,10 @@ cd /Users/av/Codes/Cliper
 - The existing renderer receives a bounded joined source and remapped word timings. The original ranges and event provenance remain in the internal EDL. Recovery checks all ranges and the selected anchor. Video memes use picture-in-picture on stitched clips to preserve the excerpts.
 - Viral Moments reuses its grayscale analysis proxies to skip matching moving sequences at disjoint source times. Smart Auto keeps its existing selection policy.
 - Phase 1 controlled feature coverage includes all four modes. Local English speech recognition was accurate on the test phrase. Hindi and Hinglish produced timestamped words with recognition errors on the installed tiny model, so transcript accuracy remains partially verified. Live YouTube and authorized real-world quality remain unverified. The separately referenced master specification remains unavailable.
+
+### V2 Phase 2 — speech boundaries and facecam switching
+
+- Phase 1 was synced at `ebf8691ab66f66837aab9280f73b71ba1465f376` with all 58 tests passing. All four clipping modes also generated decodable MP4s through the local HTTP app on port 8767 using the original 49 s fixture.
+- Create Clips Advanced AI Editing now exposes independent, default-off Word-boundary cuts and Spoken hooks. They use local word timestamps, preserve clip length and anchor context, and skip unsupported changes. The Compare form remains unchanged.
+- Advanced Smart Reframing follows a reliable, single detected corner-facecam switch. This uses the existing renderer and remains opt-in through the advanced master switch. Existing audio cleanup, captions, contextual memes, zooms, and preset limits retain their original controls.
+- Controlled Phase 2 coverage passes for the implemented cut and facecam paths. Internal word removal, continuous corner tracking, accurate multilingual recognition on real recordings, and live provider behavior remain unverified. Phase 3 is next in [ROADMAP.md](ROADMAP.md).

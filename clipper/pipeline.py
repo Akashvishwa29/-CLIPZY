@@ -236,6 +236,8 @@ def _render_single_clip(
         completed_clips=completed_so_far,
         requested_clips=total_clips,
     )
+    if advanced and layout_info.facecam_track:
+        record_job("advanced_stages", "facecam position switch", unique=True)
     anchor = min(clip.duration, max(0.0, clip.main_event_time - clip.start))
     protected = (max(0.0, anchor - 0.85), min(clip.duration, anchor + 1.1))
     transitions: tuple[Transition, ...] = ()
@@ -246,6 +248,9 @@ def _render_single_clip(
     if advanced:
         budget = effect_budget(advanced.preset, clip.duration)
         signals = clip.signals
+        for signal, stage in (("spoken_hook", "spoken hook"), ("word_boundary_cut", "word-boundary trim")):
+            if signals.get(signal):
+                record_job("advanced_stages", stage, unique=True)
         if signals.get("opening_scene_cut"):
             record_job("advanced_stages", "scene-boundary trim", unique=True)
         impact = clip.confidence >= 0.55 and (
@@ -534,7 +539,9 @@ def _run_long_youtube_audio_first(
         candidates = analyze_audio_and_heatmap_windows(wav_path, duration, heatmap=heatmap, top_k=target_pool, window_pad=win_pad)
         _check_cancel()
 
-        if options.enable_captions or options.clipping_mode in ("theme_based", "story_mode"):
+        if (options.enable_captions or options.clipping_mode in ("theme_based", "story_mode")
+                or (options.advanced_editing_enabled
+                    and (options.advanced.word_boundary_cuts or options.advanced.spoken_hooks))):
             _emit_status(on_status, 0.42, f"Transcribing top {len(candidates)} candidate windows...", stage="Transcribing audio", requested_clips=req_clips)
             win_bounds = [(c.start, c.end) for c in candidates]
             transcript = transcribe_audio_windows(
@@ -570,6 +577,7 @@ def _run_long_youtube_audio_first(
             automatic_duration=options.automatic_duration,
             scene_aware=options.advanced_editing_enabled,
             clipping_mode=options.clipping_mode,
+            advanced=options.advanced if options.advanced_editing_enabled else None,
         )
         state["selection_note"] = sel_note
         _write_json(job_work / "selected_clips.json", [c.to_dict() for c in selected])
@@ -771,6 +779,7 @@ def run_local_pipeline(
             automatic_duration=opts.automatic_duration,
             scene_aware=opts.advanced_editing_enabled,
             clipping_mode=opts.clipping_mode,
+            advanced=opts.advanced if opts.advanced_editing_enabled else None,
             visual_fingerprints=visual_fingerprints,
         )
         state["selection_note"] = sel_note

@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Dict, List, Optional, Tuple
 
+from .advanced_editing import AdvancedSettings
 from .analyze import HighlightCandidate
 from .clip_sequences import select_sequences
 from .config import CLIP_MAX_SEC, CLIP_MIN_SEC, CLIP_TARGET_SEC, MIN_GAP_BETWEEN_CLIPS_SEC
@@ -111,6 +112,52 @@ def _snap_boundaries(
     return round(start, 2), round(end, 2)
 
 
+def _refine_spoken_cut(
+    start: float, end: float, event: float, duration: float, words: list[WordTimestamp],
+    settings: AdvancedSettings,
+) -> tuple[float, float, str]:
+    """Shift a contiguous clip to speech evidence while retaining length and event context."""
+    if not words or not (settings.word_boundary_cuts or settings.spoken_hooks):
+        return start, end, ""
+    length = end - start
+    radius = 2.0 if settings.spoken_hooks else 0.75
+
+    def splits_word(time: float) -> bool:
+        return any(word.start + 0.01 < time < word.end - 0.01 for word in words)
+
+    def safe(new_start: float) -> bool:
+        new_end = new_start + length
+        return (0 <= new_start <= new_end <= duration + 1e-6
+                and new_start <= event - 0.85 and new_end >= event + 1.1
+                and not splits_word(new_start) and not splits_word(new_end))
+
+    if settings.spoken_hooks:
+        phrases = []
+        for index, word in enumerate(words):
+            if abs(word.start - start) > radius or not safe(word.start):
+                continue
+            previous = words[index - 1] if index else None
+            if previous and word.start - previous.end < 0.30 and not previous.word.endswith((".", "!", "?", "।")):
+                continue
+            phrase = [item for item in words[index:index + 8] if item.end <= word.start + 2.0]
+            if len(phrase) >= 3 and min(item.confidence for item in phrase) >= 0.55:
+                emphasis = any(item.word.rstrip().endswith(("!", "?")) for item in phrase)
+                if emphasis:
+                    phrases.append(word.start)
+        if phrases:
+            opening = min(phrases, key=lambda time: abs(time - start))
+            return round(opening, 2), round(opening + length, 2), "spoken_hook"
+
+    if settings.word_boundary_cuts and (splits_word(start) or splits_word(end)):
+        boundaries = {time for word in words for time in (word.start, word.end, word.start - length, word.end - length)
+                      if abs(time - start) <= 0.75}
+        openings = [time for time in boundaries if safe(time)]
+        if openings:
+            opening = min(openings, key=lambda time: (abs(time - start), time))
+            return round(opening, 2), round(opening + length, 2), "word_boundary_cut"
+    return start, end, ""
+
+
 def _repeat_visual_event(first: int, second: int, fingerprints: dict[int, bytes]) -> bool:
     starts = (first - 1, second - 1)
     if any(start + offset not in fingerprints for start in starts for offset in range(3)):
@@ -138,6 +185,7 @@ def select_clips_with_report(
     scene_aware: bool = False,
     clipping_mode: str = "smart_auto",
     visual_fingerprints: Optional[dict[int, bytes]] = None,
+    advanced: AdvancedSettings | None = None,
 ) -> Tuple[List[SelectedClip], str]:
     """
     Pick non-overlapping clips matching requested quantity and duration.
@@ -256,6 +304,12 @@ def select_clips_with_report(
             if scene_snap:
                 s, e = (round(value, 2) for value in scene_snap)
 
+        speech_edit = ""
+        if advanced is not None:
+            s, e, speech_edit = _refine_spoken_cut(s, e, cand.main_event_time, video_duration, all_words, advanced)
+            if speech_edit:
+                scene_snap = None
+
         overlaps = any(
             not (e + MIN_GAP_BETWEEN_CLIPS_SEC <= existing.start or s - MIN_GAP_BETWEEN_CLIPS_SEC >= existing.end)
             for existing in chosen
@@ -284,7 +338,11 @@ def select_clips_with_report(
                 reason=cand.reason,
                 confidence=cand.confidence,
                 title=title or "Highlight Clip",
-                signals={**cand.signals, **({"opening_scene_cut": 1.0} if scene_snap else {})},
+                signals={
+                    **cand.signals,
+                    **({"opening_scene_cut": 1.0} if scene_snap else {}),
+                    **({speech_edit: 1.0} if speech_edit else {}),
+                },
             )
         )
 

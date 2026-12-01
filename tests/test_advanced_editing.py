@@ -210,3 +210,108 @@ def test_silent_standard_and_opt_in_cleanup(tmp_path):
         _decode(path)
         validate_advanced_mp4(path, 4, 720, 1280, 30)
         assert measure_audio(path)["dbtp"] is None
+
+
+def test_spoken_boundary_controls_keep_the_event_and_duration():
+    from clipper.clips import _refine_spoken_cut
+    from clipper.transcribe import WordTimestamp
+
+    words = [
+        WordTimestamp("Earlier.", 3.0, 3.3),
+        WordTimestamp("Watch", 5.2, 5.5),
+        WordTimestamp("the", 5.55, 5.7),
+        WordTimestamp("bridge!", 5.75, 6.1),
+        WordTimestamp("stop", 20.15, 20.34),
+    ]
+    start, end, edit = _refine_spoken_cut(4, 19, 12, 30, words, AdvancedSettings(spoken_hooks=True))
+    # The nearest usable hook keeps the end outside speech. If the exact
+    # duration would cut the closing word, the original timing wins.
+    assert (start, end, edit) == (4, 19, "")
+    start, end, edit = _refine_spoken_cut(4, 19, 12, 30, words[:-1], AdvancedSettings(spoken_hooks=True))
+    assert (start, end, edit) == (5.2, 20.2, "spoken_hook")
+    start, end, edit = _refine_spoken_cut(5.3, 20.3, 12, 30, words, AdvancedSettings(word_boundary_cuts=True))
+    assert edit == "word_boundary_cut"
+    assert end - start == pytest.approx(15)
+    assert not any(word.start + 0.01 < boundary < word.end - 0.01 for word in words for boundary in (start, end))
+
+
+def test_advanced_facecam_switch_follows_controlled_positions(tmp_path, monkeypatch):
+    import cv2
+    import numpy as np
+
+    from clipper import framing
+    from clipper.config import RenderProfile
+    from clipper.render import render_vertical_clip
+
+    source = tmp_path / "switch.mp4"
+    writer = cv2.VideoWriter(str(source), cv2.VideoWriter_fourcc(*"mp4v"), 30, (640, 360))
+    assert writer.isOpened()
+    try:
+        for index in range(240):
+            frame = np.full((360, 640, 3), 40, dtype=np.uint8)
+            x = 100 if index < 120 else 540
+            cv2.rectangle(frame, (x - 50, 36), (x + 50, 116), (0, 0, 245), -1)
+            writer.write(frame)
+    finally:
+        writer.release()
+
+    def fixture_face_detector(gray):
+        _, mask = cv2.threshold(gray, 55, 255, cv2.THRESH_BINARY)
+        points = cv2.findNonZero(mask)
+        if points is None:
+            return []
+        x, y, width, height = cv2.boundingRect(points)
+        return [(x + width // 4, y + height // 4, width // 2, height // 2)]
+
+    monkeypatch.setattr(framing, "_detect_faces_in_frame", fixture_face_detector)
+    layout = framing.detect_layout(source, 0, 8, 720, 1280, track_subject=True)
+    assert layout.layout == "split_cam"
+    assert layout.facecam_track[1][0] == 4
+    assert layout.facecam_track[1][1] > layout.facecam_track[0][1]
+    assert not framing.detect_layout(source, 0, 8, 720, 1280).facecam_track
+    output = tmp_path / "switch-vertical.mp4"
+    render_vertical_clip(source, 0, 8, output, RenderProfile.from_flags(low_resource=True),
+                         layout_info=layout, has_audio=False, advanced=AdvancedSettings())
+    _decode(output)
+    capture = cv2.VideoCapture(str(output))
+    try:
+        for timestamp in (2, 6):
+            capture.set(cv2.CAP_PROP_POS_MSEC, timestamp * 1000)
+            ok, frame = capture.read()
+            assert ok
+            assert np.count_nonzero(frame[:400, :, 2] > 170) > 20_000
+    finally:
+        capture.release()
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_create_spoken_hook_changes_the_rendered_opening(tmp_path, monkeypatch, enabled):
+    from clipper import pipeline
+    from clipper.analyze import HighlightCandidate
+    from clipper.transcribe import TranscriptSegment, TranscriptionResult, WordTimestamp
+
+    source = _synth_multi_event_video(tmp_path / "source.mp4", 24, [{"t": 13.25, "kind": "vehicle_damage"}], seed=40)
+    words = [
+        WordTimestamp("Watch", 6.6, 6.9), WordTimestamp("the", 7, 7.2),
+        WordTimestamp("bridge!", 7.3, 7.7),
+    ]
+    transcript = TranscriptionResult(
+        [TranscriptSegment("Watch the bridge!", 6.6, 7.7, words)], "en", "", "fixture", "fixture", True,
+    )
+    monkeypatch.setattr(pipeline, "transcribe_audio", lambda **kwargs: transcript)
+    monkeypatch.setattr(pipeline, "analyze_video_highlights", lambda **kwargs: [
+        HighlightCandidate(0, 24, 13.25, "impact", 90, "fixture", 0.8, {"audio_jump": 0.8}),
+    ])
+    opts = JobOptions(
+        clip_count=1, clip_duration=15, output_resolution="720p", enable_memes=False,
+        enable_sound_effects=False, enable_zooms=False, advanced_editing_enabled=enabled,
+        advanced=AdvancedSettings(spoken_hooks=True, smart_reframing=False),
+    )
+    result = run_local_pipeline(source, tmp_path / "out", tmp_path / "work", low_resource=True, options=opts)
+    clip, = result["clips"]
+    assert clip["start"] == (6.6 if enabled else 5.0)
+    assert clip["duration"] == 15
+    assert clip["main_event_time"] == 13.25
+    trace = json.loads((tmp_path / "work" / "editing_job.json").read_text())
+    assert ("spoken hook" in trace["advanced_stages"]) is enabled
+    _decode(Path(clip["output_mp4"]))

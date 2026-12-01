@@ -90,6 +90,8 @@ class AdvancedSettings:
     smart_reframing: bool = True
     audio_enhancement: bool = True
     noise_reduction: bool = False
+    word_boundary_cuts: bool = False
+    spoken_hooks: bool = False
 
     def validate(self) -> AdvancedSettings:
         if self.caption_animation not in ("off", "pop", "bounce", "fade"):
@@ -101,7 +103,7 @@ class AdvancedSettings:
         if self.smart_zooms is not None and type(self.smart_zooms) is not bool:
             raise ValueError("smart_zooms must be a boolean.")
         for key in ("smart_reframing", "audio_enhancement", "noise_reduction",
-                    "cinematic_transitions", "motion_graphics", "color_correction"):
+                    "cinematic_transitions", "motion_graphics", "color_correction", "word_boundary_cuts", "spoken_hooks"):
             if type(getattr(self, key)) is not bool:
                 raise ValueError(f"{key} must be a boolean.")
         return self

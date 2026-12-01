@@ -23,9 +23,13 @@ class LayoutInfo:
     speaker_x: float = 0.5
     confidence: float = 0.0
     speaker_track: Tuple[Tuple[float, float], ...] = ()
+    facecam_track: Tuple[Tuple[float, int, int], ...] = ()
 
     def to_dict(self) -> Dict:
-        return asdict(self)
+        output = asdict(self)
+        if not self.facecam_track:
+            output.pop("facecam_track")
+        return output
 
 
 def _sample_frames(
@@ -160,6 +164,28 @@ def detect_layout(
             clusters.append([d])
 
     best = max(clusters, key=lambda c: len({x["frame"] for x in c}))
+    switch = None
+    if track_subject:
+        corner_runs = []
+        for cluster in clusters:
+            indices = sorted({int(item["frame"]) for item in cluster})
+            if (len(indices) >= 2 and indices == list(range(indices[0], indices[-1] + 1))
+                    and all(item["area"] < 0.035 and (item["cx"] < 0.30 or item["cx"] > 0.70)
+                            for item in cluster)):
+                corner_runs.append((indices[0], indices[-1], cluster))
+        corner_runs.sort(key=lambda run: run[0])
+        if len(corner_runs) == 2:
+            first, second = corner_runs
+            first_width = float(np.median([item["fw"] for item in first[2]]))
+            second_width = float(np.median([item["fw"] for item in second[2]]))
+            if (first[1] + 1 == second[0] and second[1] - first[0] + 1 >= 0.75 * valid
+                    and 0.7 <= second_width / first_width <= 1.4):
+                best = first[2] + second[2]
+                switch = (
+                    round(second[0] * (end - start) / count, 3),
+                    [(float(np.median([item["cx"] for item in cluster])),
+                      float(np.median([item["cy"] for item in cluster]))) for cluster in (first[2], second[2])],
+                )
     frame_hits = len({x["frame"] for x in best})
     conf = round(frame_hits / max(1, valid), 2)
     if frame_hits < max(3, int(0.35 * valid)):
@@ -199,16 +225,28 @@ def detect_layout(
     # Re-clamp box_w if box_h hit src_h
     box_w = min(src_w, (int(box_h * target_cam_aspect) // 2) * 2)
 
-    px_cx = int(cx * src_w)
-    px_cy = int(cy * src_h)
-    crop_x = (max(0, min(src_w - box_w, px_cx - box_w // 2)) // 2) * 2
-    crop_y = (max(0, min(src_h - box_h, px_cy - int(box_h * 0.42))) // 2) * 2
+    def crop_origin(center_x: float, center_y: float) -> tuple[int, int]:
+        px_cx = int(center_x * src_w)
+        px_cy = int(center_y * src_h)
+        return (
+            (max(0, min(src_w - box_w, px_cx - box_w // 2)) // 2) * 2,
+            (max(0, min(src_h - box_h, px_cy - int(box_h * 0.42))) // 2) * 2,
+        )
+
+    facecam_track = ()
+    if switch:
+        time, centers = switch
+        crop_x, crop_y = crop_origin(*centers[0])
+        facecam_track = ((0.0, crop_x, crop_y), (time, *crop_origin(*centers[1])))
+    else:
+        crop_x, crop_y = crop_origin(cx, cy)
 
     return LayoutInfo(
         layout="split_cam",
         src_width=src_w,
         src_height=src_h,
         face_box=(crop_x, crop_y, box_w, box_h),
+        facecam_track=facecam_track,
         speaker_x=round(cx, 3),
         confidence=conf,
     )
@@ -229,6 +267,12 @@ def build_base_vertical_graph(
     """
     if layout_info.layout == "split_cam" and layout_info.face_box:
         cx, cy, cw, ch = layout_info.face_box
+        cam_x, cam_y = str(cx), str(cy)
+        if layout_info.facecam_track:
+            _, initial_x, initial_y = layout_info.facecam_track[0]
+            switch, next_x, next_y = layout_info.facecam_track[1]
+            cam_x = f"'if(lt(t,{switch:.3f}),{initial_x},{next_x})'"
+            cam_y = f"'if(lt(t,{switch:.3f}),{initial_y},{next_y})'"
         cam_h = (int(out_height * split_cam_fraction) // 2) * 2
         game_h = out_height - cam_h
         game_chain = f"scale={out_width}:{game_h}:force_original_aspect_ratio=increase,crop={out_width}:{game_h},setsar=1"
@@ -244,7 +288,7 @@ def build_base_vertical_graph(
             )
         graph = (
             f"[0:v]setpts=PTS-STARTPTS,split=2[v_cam][v_game];"
-            f"[v_cam]crop={cw}:{ch}:{cx}:{cy},scale={out_width}:{cam_h},setsar=1[top_cam];"
+            f"[v_cam]crop={cw}:{ch}:{cam_x}:{cam_y},scale={out_width}:{cam_h},setsar=1[top_cam];"
             f"[v_game]{game_chain}[bot_game];"
             f"[top_cam][bot_game]vstack=inputs=2[v_stack];"
             f"[v_stack]drawbox=x=0:y={cam_h - 2}:w={out_width}:h=4:color=black@0.95:t=fill,fps={fps}[vbase]"
