@@ -121,10 +121,10 @@ def test_phase6_planner_isolation_limits_ics_and_analytics(tmp_path):
     # Mocked YouTube Data API v3 channel analytics + explicit unavailable scope metrics
     def _mock_yt(url: str, _token: str):
         if "channels?" in url:
-            return {"items": [{"snippet": {"title": "Channel Alpha"}, "statistics": {"subscriberCount": "1200", "viewCount": "45000", "videoCount": "18"}, "contentDetails": {"relatedPlaylists": {"uploads": "UU_A"}}}]}
+            return {"items": [{"id": "UC_A", "snippet": {"title": "Channel Alpha"}, "statistics": {"subscriberCount": "1200", "viewCount": "45000", "videoCount": "18"}, "contentDetails": {"relatedPlaylists": {"uploads": "UU_A"}}}]}
         if "playlistItems?" in url:
             return {"items": [{"contentDetails": {"videoId": "vid1"}}]}
-        return {"items": [{"id": "vid1", "snippet": {"title": "Top Clutch", "publishedAt": "2026-11-28T00:00:00Z"}, "statistics": {"viewCount": "9800", "likeCount": "620", "commentCount": "41"}}]}
+        return {"items": [{"id": "vid1", "snippet": {"title": "Top Clutch", "channelId": "UC_A", "publishedAt": "2026-11-28T00:00:00Z"}, "statistics": {"viewCount": "9800", "likeCount": "620", "commentCount": "41"}}]}
 
     analytics = planner.fetch_channel_analytics("UC_A", oauth_access_token="tok_a", api_fetcher=_mock_yt)
     assert analytics["provenance"] == "live"
@@ -133,7 +133,8 @@ def test_phase6_planner_isolation_limits_ics_and_analytics(tmp_path):
     missing_names = {m["metric"] for m in analytics["missing_metrics"]}
     assert {"watch_time_hours", "ctr_and_impressions", "audience_retention_curve"} <= missing_names
     recs = planner.build_recommendations(analytics, planner.list_items("UC_A"), [])
-    assert any(r["kind"] == "performance" for r in recs)
+    assert all(r["kind"] != "performance" for r in recs)
+    assert planner.fetch_channel_analytics("UC_A")["youtube_stats"] is None
 
 
 def test_phase7_long_highlight_16x9_with_chapters_and_watermark(tmp_path):
@@ -268,3 +269,85 @@ def test_v2_routes_end_to_end_and_long_highlight_web(tmp_path):
         v2_web._V2_DB_OVERRIDE = orig_db
         v2_web._LONG_OUT_OVERRIDE = orig_out
         v2_web._LONG_WORK_OVERRIDE = orig_work
+
+
+def test_direct_youtube_research_is_separate_cached_and_read_only(tmp_path, monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+
+    from fastapi.testclient import TestClient
+
+    from clipper import v2_web, youtube_web
+    from clipper.web import app
+
+    monkeypatch.setattr(v2_web, "_V2_DB_OVERRIDE", tmp_path / "research.sqlite")
+    monkeypatch.delenv("CLIPZY_YOUTUBE_RESEARCH_API_KEY", raising=False)
+    monkeypatch.setattr(youtube_web, "_selected_branding", lambda: None)
+    origin = "http://127.0.0.1:8765"
+    client = TestClient(app, base_url=origin)
+    route = "/api/trends/youtube"
+    headers = {"Origin": origin}
+    assert client.post(route, json={"topic": "GTA"}).status_code == 403
+    assert client.post(route, headers=headers, json={"topic": "GTA"}).json()["provenance"] == "unavailable"
+
+    requests = []
+
+    def google(method, url, **kwargs):
+        assert method == "GET"
+        assert kwargs["headers"] == {"X-Goog-Api-Key": "test-restricted-key"}
+        parts = urlsplit(url)
+        assert parts.netloc == "www.googleapis.com"
+        query = parse_qs(parts.query)
+        assert "key" not in query and query["regionCode"] == ["IN"]
+        requests.append((parts.path, query))
+        return 200, {}, {"items": [{
+            "id": {"videoId": "AbC1234xyZ0"} if parts.path.endswith("/search") else "AbC1234xyZ0",
+            "snippet": {"title": "Original test observation", "channelTitle": "Fixture", "publishedAt": "2026-11-30"},
+        }]}
+
+    monkeypatch.setenv("CLIPZY_YOUTUBE_RESEARCH_API_KEY", "test-restricted-key")
+    monkeypatch.setattr(v2_web, "google_request", google)
+    body = {"region": "IN", "topic": "GTA"}
+    live = client.post(route, headers=headers, json=body).json()
+    assert live["mode"] == "search" and live["provenance"] == "live"
+    assert live["items"][0]["url"].endswith("AbC1234xyZ0")
+    assert "opportunity_score" not in live["items"][0]
+    assert requests[0][1]["order"] == ["viewCount"]
+    assert "publishedAfter" in requests[0][1]
+    assert client.post(route, headers=headers, json=body).json()["provenance"] == "cached"
+    chart = client.post(route, headers=headers, json={"region": "IN"}).json()
+    assert chart["mode"] == "chart" and requests[1][1]["chart"] == ["mostPopular"]
+    assert len(requests) == 2
+
+
+def test_live_analytics_route_uses_verified_active_token(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from clipper import planner as planner_module
+    from clipper import youtube_web
+
+    monkeypatch.setattr(v2_web, "_V2_DB_OVERRIDE", tmp_path / "authorized.sqlite")
+    monkeypatch.setattr(youtube_web, "auth", SimpleNamespace(
+        status=lambda: {"channel": {"id": "UC_A"}},
+        token=lambda: ("fixture-access", "UC_A"),
+    ))
+    monkeypatch.setattr(youtube_web, "uploads", SimpleNamespace(poll=lambda: [
+        {"channel": {"id": "UC_A"}, "state": "uploaded"},
+        {"channel": {"id": "UC_B"}, "state": "uploaded"},
+        {"channel": {}, "state": "uploaded"},
+    ]))
+    calls = []
+
+    def google(method, url, *, token):
+        calls.append((method, url, token))
+        return 200, {}, {"items": [{"id": "UC_A", "snippet": {"title": "Fixture channel"},
+                                    "statistics": {"viewCount": "73", "hiddenSubscriberCount": True}}]}
+
+    monkeypatch.setattr(planner_module, "google_request", google)
+    client = TestClient(web.app, base_url="http://127.0.0.1:8765")
+    data = client.get("/api/analytics").json()
+    assert data["provenance"] == "live"
+    assert data["youtube_stats"]["view_count"] == 73
+    assert data["youtube_stats"]["subscriber_count"] is None
+    assert data["local_telemetry"]["channel_uploads_completed"] == 1
+    assert calls[0][0] == "GET" and calls[0][2] == "fixture-access"
+    assert client.get("/api/analytics?channel_id=UC_B").json()["youtube_stats"] is None
+    assert TestClient(web.app, base_url="http://rebind.example").get("/api/analytics").status_code == 403

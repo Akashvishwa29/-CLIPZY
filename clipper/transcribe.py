@@ -20,7 +20,7 @@ from .env_probe import probe_environment
 
 logger = logging.getLogger("clipper.transcribe")
 
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 
 # Dictionary + phonetic fallback for converting Devanagari Hindi into casual Roman Hinglish.
 _HINGLISH_COMMON: Dict[str, str] = {
@@ -39,7 +39,7 @@ _HINGLISH_COMMON: Dict[str, str] = {
     "अच्छा": "accha", "सही": "sahi", "गलत": "galat", "जल्दी": "jaldi", "अभी": "abhi", "आज": "aaj",
     "यहाँ": "yahan", "वहाँ": "wahan", "सब": "sab", "कुछ": "kuch", "बस": "bas", "भाई": "bhai",
     "यार": "yaar", "अरे": "arey", "अबे": "abe", "ओए": "oye", "पता": "pata", "बंदा": "banda",
-    "बंदे": "bande", "गेम": "game", "किल": "kill", "पुलिस": "police", "गाड़ी": "gaadi",
+    "बंदे": "bande", "जीटीए": "GTA", "एफपीएस": "FPS", "गेम": "game", "किल": "kill", "पुलिस": "police", "गाड़ी": "gaadi",
 }
 
 _DEV_CONS = {
@@ -197,6 +197,19 @@ def _collapse_hallucination_loops(words: List[WordTimestamp], max_run: int = 3) 
 _FASTER_MODEL_CACHE: Dict[str, Any] = {}
 
 
+def _preferred_mlx_model(profile: RenderProfile, language_mode: str, ram_gb: float) -> tuple[str, str]:
+    """Use the stronger multilingual model only when its files are already local."""
+    repo = "mlx-community/whisper-small-mlx"
+    if language_mode in ("hi", "hinglish") and ram_gb >= 12:
+        from huggingface_hub import try_to_load_from_cache
+
+        config = try_to_load_from_cache(repo, "config.json")
+        weights = try_to_load_from_cache(repo, "weights.npz")
+        if isinstance(config, str) and isinstance(weights, str) and Path(config).parent == Path(weights).parent:
+            return repo, str(Path(config).parent)
+    return profile.mlx_model_repo, profile.mlx_model_repo
+
+
 def _cached_cpu_model(preferred: str) -> str:
     from faster_whisper.utils import download_model
     from huggingface_hub.errors import LocalEntryNotFoundError
@@ -327,7 +340,10 @@ def transcribe_audio(
     env = probe_environment()
     use_mlx = env.mlx_whisper_available
     backend = "mlx_whisper" if use_mlx else "faster_whisper"
-    model_name = profile.mlx_model_repo if use_mlx else _cached_cpu_model(profile.faster_whisper_model)
+    if use_mlx:
+        model_name, mlx_source = _preferred_mlx_model(profile, language_mode, env.ram_gb)
+    else:
+        model_name = _cached_cpu_model(profile.faster_whisper_model)
 
     cached = _load_cached_transcript(cache_path, language_mode, f"{backend}:{model_name}")
     if cached is not None:
@@ -373,7 +389,7 @@ def transcribe_audio(
         raw: Dict[str, Any]
         if use_mlx:
             try:
-                raw = _transcribe_chunk_mlx(chunk, profile.mlx_model_repo, whisper_lang, prompt)
+                raw = _transcribe_chunk_mlx(chunk, mlx_source, whisper_lang, prompt)
             except Exception as exc:
                 logger.warning("mlx_whisper failed (%s); falling back to faster-whisper", exc)
                 use_mlx = False
@@ -398,8 +414,9 @@ def transcribe_audio(
                     continue
                 if romanize_hinglish or (language_mode == "auto" and has_devanagari(w_txt) and chunk_lang == "en"):
                     w_txt = to_hinglish(w_txt)
-                ws = round(offset_sec + float(w.get("start", seg.get("start", 0.0))), 2)
-                we = round(offset_sec + float(w.get("end", ws + 0.1)), 2)
+                local_start = float(w.get("start", seg.get("start", 0.0)))
+                ws = round(offset_sec + local_start, 2)
+                we = round(offset_sec + float(w.get("end", local_start + 0.1)), 2)
                 if we < ws:
                     we = ws
                 words.append(
@@ -477,7 +494,10 @@ def transcribe_audio_windows(
     env = probe_environment()
     use_mlx = env.mlx_whisper_available
     backend = "mlx_whisper" if use_mlx else "faster_whisper"
-    model_name = profile.mlx_model_repo if use_mlx else _cached_cpu_model(profile.faster_whisper_model)
+    if use_mlx:
+        model_name, mlx_source = _preferred_mlx_model(profile, language_mode, env.ram_gb)
+    else:
+        model_name = _cached_cpu_model(profile.faster_whisper_model)
 
     cached = _load_cached_transcript(cache_path, language_mode, f"{backend}:{model_name}:win")
     if cached is not None:
@@ -502,7 +522,7 @@ def transcribe_audio_windows(
         chunk = samples[s_idx:e_idx]
         if use_mlx:
             try:
-                raw = _transcribe_chunk_mlx(chunk, profile.mlx_model_repo, whisper_lang, prompt)
+                raw = _transcribe_chunk_mlx(chunk, mlx_source, whisper_lang, prompt)
             except Exception as exc:
                 logger.warning("mlx_whisper failed (%s); falling back to faster-whisper", exc)
                 use_mlx = False
@@ -526,8 +546,9 @@ def transcribe_audio_windows(
                     continue
                 if romanize or (language_mode == "auto" and has_devanagari(w_txt) and chunk_lang == "en"):
                     w_txt = to_hinglish(w_txt)
-                ws = round(offset_sec + float(w.get("start", seg.get("start", 0.0))), 2)
-                we = round(offset_sec + float(w.get("end", ws + 0.1)), 2)
+                local_start = float(w.get("start", seg.get("start", 0.0)))
+                ws = round(offset_sec + local_start, 2)
+                we = round(offset_sec + float(w.get("end", local_start + 0.1)), 2)
                 words.append(WordTimestamp(word=w_txt, start=ws, end=max(ws, we), confidence=round(float(w.get("probability", 1.0)), 2)))
             words = _collapse_hallucination_loops(words)
             if romanize:

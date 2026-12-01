@@ -88,3 +88,20 @@ Pass account isolation tests and watermark render checks. Live authorization is 
 ## Final acceptance
 
 Preserve working Create Clips, Compare, and Studio. Deliver playable MP4s, intelligent clipping, optional advanced editing, measured technical review, evidence-based trends, secure channel isolation, optional branding, and manual review before publishing. Keep local files usable without premium subscriptions and avoid required paid services.
+
+## Final audit against available requirements
+
+The original 22-section master specification was unavailable. This audit used the saved phased brief and the explicitly requested gaps. It does not establish section-by-section compliance with the separate master.
+
+| Area | Current evidence and remaining verification |
+| --- | --- |
+| Phase 1 clipping | All four modes are connected to live local generation and playable MP4s. Duplicate checks cover transcript excerpts and repeated motion proxies. Real gameplay, altered re-uploads and long audio-only YouTube cases remain unverified. |
+| Phase 2 editing | Speech-boundary and hook controls, switching facecam framing and local captions have controlled render evidence. Hindi/Hinglish now prefer the installed MLX Small model when eligible and correct missing word-end offsets in both paths. Real recognition quality and continuous tracking remain unverified. |
+| Phase 3 quality | Local Create and Compare cards report measured checks, with private contact sheets and one bounded format repair. Planned cue timing is checked. OCR and cloud performance remain unverified. |
+| Phase 4 profiles and branding | Channel-isolated PNG placement, width, opacity, preview and removal are wired through the existing export paths. Real account selection and revocation require user authorization. |
+| Phase 5 trends and recommendations | Existing public feeds and independent scores remain. The direct YouTube research panel uses the regional popularity chart or recent topic search through YouTube Data API v3. It keeps raw results separate from Clipzy scores, with local request caps and cache labels. A restricted server-side key or connected account is needed for live YouTube results. |
+| Phase 6 planner and analytics | The existing local planner remains. Authorized Data API totals and recent-video values are displayed as returned, scoped to the selected verified channel. Missing values remain unavailable. Recommendations use local planning and independently scored feeds. Watch-time and retention reports still require a separate authorized Analytics API implementation. |
+| Phase 7 long highlights | The existing horizontal MP4 and chapter workflow remains. The common watermark renderer also applies saved placement preferences to long highlights. |
+| Phase 8 Instagram | The existing provider contract remains covered by mocks. Account eligibility and provider-side publishing remain unverified and require authorization and explicit user initiation. |
+
+Official references for the direct integration: [YouTube search](https://developers.google.com/youtube/data/reference/rest/v3/search/list) · [YouTube charts](https://developers.google.com/youtube/data/reference/rest/v3/videos/list) · [Quota calculator](https://developers.google.com/youtube/data/determine_quota_cost) · [YouTube Developer Policies](https://developers.google.com/youtube/terms/developer-policies).

@@ -5,13 +5,13 @@ import json
 import sqlite3
 import time
 import urllib.parse
-import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from .config import DEFAULT_WORK_ROOT
+from .youtube_auth import google_error, google_request
 
 VALID_FORMATS = ("short", "compare", "long_highlight", "reel")
 VALID_STATUSES = ("idea", "planned", "ready", "uploaded")
@@ -24,6 +24,10 @@ def _default_db_path() -> Path:
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _optional_count(value: Any) -> int | None:
+    return int(value) if str(value).isdigit() else None
 
 
 def _norm_channel(channel_id: str) -> str:
@@ -321,7 +325,10 @@ class PlannerAnalyticsStore:
         if local_library is not None:
             local_clips = local_library.list() if hasattr(local_library, "list") else local_library.list_clips()
         all_history = (local_uploads.poll() if local_uploads is not None else [])
-        local_history = [h for h in all_history if (not h.get("channel_id") or h.get("channel_id") == cid or cid == "local_default")]
+        local_history = [
+            job for job in all_history
+            if ((job.get("channel") or {}).get("id") or job.get("channel_id")) == cid
+        ]
         uploaded_count = sum(1 for h in local_history if str(h.get("status") or h.get("state") or "").lower() in {"uploaded", "complete", "completed"})
         local_telemetry = {
             "provenance": "local",
@@ -354,7 +361,7 @@ class PlannerAnalyticsStore:
         ]
 
         now = time.time()
-        if not force_refresh:
+        if oauth_access_token and not force_refresh:
             with self._connect() as conn:
                 cached = conn.execute(
                     "SELECT captured_at, captured_iso, provenance, payload_json FROM analytics_snapshots WHERE channel_id = ? ORDER BY captured_at DESC LIMIT 1",
@@ -378,9 +385,10 @@ class PlannerAnalyticsStore:
 
         if cid != "local_default" and oauth_access_token:
             def _default_get(url: str, token: str) -> Dict[str, Any]:
-                req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    return json.loads(resp.read(1024 * 1024).decode("utf-8"))
+                status, _, data = google_request("GET", url, token=token)
+                if status != 200:
+                    raise google_error(status, data)
+                return data
 
             getter = api_fetcher or _default_get
             try:
@@ -389,14 +397,16 @@ class PlannerAnalyticsStore:
                     oauth_access_token,
                 )
                 items = ch_resp.get("items") or []
+                if len(items) != 1 or items[0].get("id") != cid:
+                    raise ValueError("YouTube returned a different channel. Select the intended channel again.")
                 if items:
                     ch = items[0]
                     st = ch.get("statistics") or {}
                     youtube_stats = {
                         "channel_title": (ch.get("snippet") or {}).get("title", ""),
-                        "subscriber_count": int(st.get("subscriberCount") or 0),
-                        "view_count": int(st.get("viewCount") or 0),
-                        "video_count": int(st.get("videoCount") or 0),
+                        "subscriber_count": None if st.get("hiddenSubscriberCount") else _optional_count(st.get("subscriberCount")),
+                        "view_count": _optional_count(st.get("viewCount")),
+                        "video_count": _optional_count(st.get("videoCount")),
                         "hidden_subscriber_count": bool(st.get("hiddenSubscriberCount", False)),
                     }
                     uploads_pl = (((ch.get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads") or "")
@@ -418,13 +428,15 @@ class PlannerAnalyticsStore:
                             for vit in (v_resp.get("items") or []):
                                 vst = vit.get("statistics") or {}
                                 vsn = vit.get("snippet") or {}
+                                if vsn.get("channelId") != cid:
+                                    continue
                                 recent_videos.append({
                                     "video_id": vit.get("id", ""),
                                     "title": vsn.get("title", ""),
                                     "published_at": vsn.get("publishedAt", ""),
-                                    "views": int(vst.get("viewCount") or 0),
-                                    "likes": int(vst.get("likeCount") or 0),
-                                    "comments": int(vst.get("commentCount") or 0),
+                                    "views": _optional_count(vst.get("viewCount")),
+                                    "likes": _optional_count(vst.get("likeCount")),
+                                    "comments": _optional_count(vst.get("commentCount")),
                                 })
                     provenance = "live"
                     with self._connect() as conn:
@@ -454,17 +466,8 @@ class PlannerAnalyticsStore:
         """Generate grounded performance & cadence recommendations without fabrication."""
         recs: List[Dict[str, str]] = []
         yt = analytics.get("youtube_stats")
-        videos = analytics.get("recent_videos") or []
         loc = analytics.get("local_telemetry") or {}
-        if yt and videos:
-            best = max(videos, key=lambda v: v.get("views", 0))
-            avg_views = round(sum(v.get("views", 0) for v in videos) / len(videos), 1)
-            recs.append({
-                "kind": "performance",
-                "title": f"Top recent performer: {best.get('title', '')[:64]}",
-                "detail": f"Measured {best.get('views', 0)} views vs {avg_views} recent average. Consider a follow-up Compare or Long Highlight compilation.",
-            })
-        elif not yt:
+        if not yt:
             recs.append({
                 "kind": "setup",
                 "title": "Connect a YouTube channel for live channel metrics",

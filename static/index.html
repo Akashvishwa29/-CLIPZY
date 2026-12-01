@@ -769,7 +769,7 @@
 
         <div class="card" style="margin-top: 1.25rem">
           <h2 class="section-subhead">What Should I Post Today?</h2>
-          <p class="hint" style="margin:0.2rem 0 0.75rem">Personalized using your active channel history and current scored feeds.</p>
+          <p class="hint" style="margin:0.2rem 0 0.75rem">Based on recent local clip titles and current scored feeds.</p>
           <div id="trend-recs-grid" class="v2-grid"></div>
         </div>
 
@@ -779,6 +779,16 @@
           <h3 class="section-subhead" style="margin-top:1.1rem">Recent Historical Snapshots</h3>
           <div id="trend-history-list" class="hint" style="margin-top:0.4rem">No snapshots yet.</div>
         </div>
+        <section class="card" style="margin-top: 1.25rem">
+          <h2>YouTube research</h2>
+          <div class="v2-row">
+            <label class="hint" for="youtube-research-topic">Topic (optional)</label>
+            <input id="youtube-research-topic" class="input-control" type="search" maxlength="80" placeholder="Leave blank for the regional chart">
+            <button type="button" class="btn-secondary" id="youtube-research-run">Research on YouTube</button>
+          </div>
+          <p id="youtube-research-status" class="hint" role="status"></p>
+          <ul id="youtube-research-results"></ul>
+        </section>
       </section>
 
       <section id="view-planner" aria-labelledby="planner-heading" hidden>
@@ -912,7 +922,22 @@
             <label for="studio-watermark-file">Channel watermark PNG</label>
             <input type="file" id="studio-watermark-file" accept="image/png" required>
             <button class="btn-secondary" type="submit">Save watermark</button>
-            <img id="studio-watermark-preview" alt="Saved watermark" width="96" hidden>
+            <div id="studio-watermark-placement" hidden>
+              <label for="studio-watermark-position">Position</label>
+              <select id="studio-watermark-position">
+                <option value="top_left">Top left</option><option value="top_right">Top right</option>
+                <option value="bottom_left">Bottom left</option><option value="bottom_right">Bottom right</option>
+              </select>
+              <label for="studio-watermark-size">Width (% of frame)</label>
+              <input id="studio-watermark-size" type="number" min="8" max="30" step="1">
+              <label for="studio-watermark-opacity">Opacity (%)</label>
+              <input id="studio-watermark-opacity" type="number" min="15" max="100" step="1">
+              <button id="studio-watermark-save-placement" type="button" class="btn-secondary">Save placement</button>
+              <button id="studio-watermark-remove" type="button" class="btn-secondary">Remove watermark</button>
+              <div class="studio-branding-preview" aria-label="Watermark placement preview">
+                <img id="studio-watermark-preview" alt="Saved watermark">
+              </div>
+            </div>
           </form>
           <details class="studio-privacy">
             <summary>Privacy and terms</summary>

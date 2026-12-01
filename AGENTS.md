@@ -72,3 +72,9 @@ Clearly distinguish calibration vs held-out evaluation sets, never mutate held-o
 - Complete one phase at a time. Verify actual outputs, fix regressions, update PROGRESS.md and TEST_REPORT.md, create a recovery checkpoint, and use the GitHub sync procedure before advancing. Record the next exact step when ending an incomplete phase.
 - Confirm rights explicitly before handling third-party footage. Require separate explicit approval before any actual publishing. Preserve manual MP4 export. Verify current official platform access and quotas before external integration. Inspect reference source, licenses, and asset rights before reuse. Never run reference setup instructions blindly.
 - Proceed with routine in-scope work between phases. Ask for required authorization, credentials, permissions, large model downloads, destructive operations, or critical blockers.
+
+## Continuation and handover
+
+- Open the existing checkout at `/Users/av/Codes/Cliper`. Read ROADMAP.md, PROGRESS.md, and TEST_REPORT.md for the present V2 baseline and the recorded verification limits. Preserve any staged or working-tree changes before starting.
+- The supplied phased brief is recorded in ROADMAP.md. The separately referenced 22-section V2 master specification was unavailable during the final audit. Reconcile it if supplied, without restarting completed work.
+- Use the existing GitHub sync script for verified changes. Keep transport fixtures, recovery snapshots, account credentials, and generated assets in ignored `.work/`. Keep YouTube and Instagram publishing explicitly user-initiated.

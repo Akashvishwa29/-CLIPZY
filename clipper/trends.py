@@ -2,22 +2,28 @@
 from __future__ import annotations
 
 import json
+import re
+import threading
 import sqlite3
 import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 from xml.etree.ElementTree import Element
 
 from .config import DEFAULT_WORK_ROOT
+from .youtube_auth import StudioError
 
 CATEGORIES = ("gaming", "gta", "movies", "news", "memes", "custom")
 MAX_DAILY_REQUESTS_PER_SOURCE = 120
 DEFAULT_CACHE_TTL_SEC = 900
 DEFAULT_COOLDOWN_SEC = 300
+YOUTUBE_RESEARCH = "youtube_data_api"
+YOUTUBE_DAILY_LIMIT = 12
+_YOUTUBE_LOCK = threading.Lock()
 
 _CATEGORY_QUERIES: Dict[str, str] = {
     "gaming": "gaming viral OR esports OR stream highlights",
@@ -31,6 +37,7 @@ _SOURCE_CATALOG: List[Dict[str, str]] = [
     {"id": "google_trends_rss", "name": "Google Trends Daily RSS", "license": "Public Google Trends RSS"},
     {"id": "google_news_rss", "name": "Google News Topic RSS", "license": "Public Google News RSS"},
     {"id": "ign_games_rss", "name": "IGN Games RSS", "license": "Public IGN RSS feed"},
+    {"id": YOUTUBE_RESEARCH, "name": "YouTube Data API", "license": "YouTube API Services"},
     {"id": "hackernews_json", "name": "Hacker News Official API", "license": "Public Firebase Read API"},
 ]
 
@@ -292,6 +299,13 @@ class TrendRadarStore:
                     provenance TEXT NOT NULL,
                     items_json TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS youtube_research_cache (
+                    region TEXT NOT NULL,
+                    topic TEXT NOT NULL,
+                    fetched_at REAL NOT NULL,
+                    data_json TEXT NOT NULL,
+                    PRIMARY KEY (region, topic)
+                );
                 CREATE TABLE IF NOT EXISTS trend_source_health (
                     source_id TEXT PRIMARY KEY,
                     last_ok_at REAL DEFAULT 0,
@@ -316,7 +330,8 @@ class TrendRadarStore:
             r = rows.get(sid, {})
             used = r.get("quota_used", 0) if r.get("quota_date") == today else 0
             cooldown = max(0.0, float(r.get("cooldown_until") or 0) - now)
-            state = "cooldown" if cooldown > 0 else ("quota_limited" if used >= MAX_DAILY_REQUESTS_PER_SOURCE else ("degraded" if r.get("last_error") else "ready"))
+            limit = YOUTUBE_DAILY_LIMIT if sid == YOUTUBE_RESEARCH else MAX_DAILY_REQUESTS_PER_SOURCE
+            state = "cooldown" if cooldown > 0 else ("quota_limited" if used >= limit else ("degraded" if r.get("last_error") else "ready"))
             out.append({
                 "id": sid,
                 "name": meta["name"],
@@ -325,7 +340,7 @@ class TrendRadarStore:
                 "last_ok_iso": r.get("last_ok_iso") or "",
                 "last_error": r.get("last_error") or "",
                 "quota_used_today": used,
-                "quota_daily_limit": MAX_DAILY_REQUESTS_PER_SOURCE,
+                "quota_daily_limit": limit,
                 "cooldown_remaining_sec": round(cooldown),
             })
         return out
@@ -365,7 +380,8 @@ class TrendRadarStore:
             return True, ""
         if float(row["cooldown_until"] or 0) > now:
             return False, "source in error cooldown"
-        if row["quota_date"] == today and int(row["quota_used"] or 0) >= MAX_DAILY_REQUESTS_PER_SOURCE:
+        limit = YOUTUBE_DAILY_LIMIT if source_id == YOUTUBE_RESEARCH else MAX_DAILY_REQUESTS_PER_SOURCE
+        if row["quota_date"] == today and int(row["quota_used"] or 0) >= limit:
             return False, "daily quota limit reached"
         return True, ""
 
@@ -517,6 +533,67 @@ class TrendRadarStore:
             "errors": errors,
         }
 
+    def research_youtube(self, region: str, topic: str, request: Callable[[str], dict]) -> dict:
+        """Read YouTube observations separately from the independently scored feeds."""
+        region = region.strip().upper()
+        topic = " ".join(topic.split())
+        if not re.fullmatch(r"[A-Z]{2}", region) or len(topic) > 80:
+            raise ValueError("Choose a two-letter region and a topic of up to 80 characters.")
+        mode = "search" if topic else "chart"
+        with _YOUTUBE_LOCK:
+            now = time.time()
+            with self._connect() as conn:
+                conn.execute("DELETE FROM youtube_research_cache WHERE fetched_at < ?", (now - 86400,))
+                cached = conn.execute(
+                    "SELECT fetched_at, data_json FROM youtube_research_cache WHERE region = ? AND topic = ?",
+                    (region, topic),
+                ).fetchone()
+            if cached and now - cached["fetched_at"] <= self.cache_ttl_sec:
+                return {**json.loads(cached["data_json"]), "provenance": "cached"}
+
+            allowed, reason = self._can_query_source(YOUTUBE_RESEARCH)
+            if not allowed:
+                error = reason
+            else:
+                params = {"part": "snippet", "regionCode": region, "maxResults": 10}
+                if topic:
+                    params.update(q=topic, type="video", order="viewCount", publishedAfter=(
+                        datetime.now(timezone.utc) - timedelta(days=7)
+                    ).strftime("%Y-%m-%dT%H:%M:%SZ"))
+                else:
+                    params["chart"] = "mostPopular"
+                path = ("search" if topic else "videos") + "?" + urllib.parse.urlencode(params)
+                try:
+                    response = request(path)
+                except (StudioError, OSError) as exc:
+                    self._record_source_result(YOUTUBE_RESEARCH, ok=False, error="YouTube request failed")
+                    error = str(exc) if isinstance(exc, StudioError) else "Could not reach the YouTube API."
+                else:
+                    observations = []
+                    for row in response.get("items", []):
+                        raw_id = row.get("id")
+                        video_id = raw_id.get("videoId") if isinstance(raw_id, dict) else raw_id
+                        if not isinstance(video_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+                            continue
+                        snippet = row.get("snippet") or {}
+                        observations.append({
+                            "title": str(snippet.get("title", "")),
+                            "channel": str(snippet.get("channelTitle", "")),
+                            "published": str(snippet.get("publishedAt", "")),
+                            "url": "https://www.youtube.com/watch?v=" + video_id,
+                        })
+                    self._record_source_result(YOUTUBE_RESEARCH, ok=True)
+                    result = {
+                        "mode": mode, "provenance": "live", "fetched_iso": _utc_now_iso(), "items": observations,
+                    }
+                    with self._connect() as conn:
+                        conn.execute("INSERT OR REPLACE INTO youtube_research_cache VALUES(?, ?, ?, ?)",
+                                     (region, topic, now, json.dumps(result)))
+                    return result
+            if cached:
+                return {**json.loads(cached["data_json"]), "provenance": "cached", "notice": error}
+            return {"mode": mode, "provenance": "unavailable", "notice": error, "items": []}
+
     def recommend_today(
         self,
         trends_payload: Dict[str, Any],
@@ -525,7 +602,8 @@ class TrendRadarStore:
     ) -> List[Dict[str, Any]]:
         """Generate 'What Should I Post Today?' recommendations from actual trend items & channel context."""
         items = trends_payload.get("items") or []
-        channel_title = (channel_profile or {}).get("title") or "Your Channel"
+        profile = channel_profile or {}
+        channel_title = profile.get("title") or profile.get("name") or "your channel"
         recent_joined = " ".join(recent_titles).lower()
         recs: List[Dict[str, Any]] = []
         for idx, item in enumerate(items[:5]):
@@ -534,9 +612,9 @@ class TrendRadarStore:
             is_compare = any(k in low for k in ("vs", "gta", "trailer", "update", "patch", "remake", "fps"))
             suggested_workflow = "compare" if is_compare else ("long_highlight" if idx == 1 else "create")
             overlap_note = (
-                f"Builds on {channel_title}'s recent uploads."
+                f"Matches a term in recent local clip titles for {channel_title}."
                 if any(w in recent_joined for w in low.split() if len(w) >= 5)
-                else f"Fresh angle for {channel_title} today."
+                else f"No match in the recent local clip titles checked for {channel_title}."
             )
             recs.append({
                 "topic": topic,

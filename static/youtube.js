@@ -55,6 +55,41 @@
   }
 
   let branding = {};
+  function previewPlacement() {
+    const value = get("watermark-position").value;
+    const preview = get("watermark-preview");
+    preview.style.inset = value.startsWith("top") ? "2.25% auto auto" : "auto auto 2.25%";
+    preview.style.left = value.endsWith("left") ? "4%" : "auto";
+    preview.style.right = value.endsWith("right") ? "4%" : "auto";
+    preview.style.width = `${get("watermark-size").value}%`;
+    preview.style.opacity = Number(get("watermark-opacity").value) / 100;
+  }
+
+  for (const name of ["position", "size", "opacity"]) {
+    get(`watermark-${name}`).addEventListener("input", previewPlacement);
+  }
+  get("watermark-save-placement").addEventListener("click", async () => {
+    const size = get("watermark-size");
+    const opacity = get("watermark-opacity");
+    if (!size.value || !opacity.value || !size.reportValidity() || !opacity.reportValidity()) return;
+    try {
+      await api("/branding/placement", "PUT", {
+        channel_id: branding.channel_id, position: get("watermark-position").value,
+        size_percent: Number(size.value), opacity_percent: Number(opacity.value),
+      });
+      await checkBranding();
+      message.textContent = "Watermark placement saved.";
+    } catch (error) { message.textContent = error.message; }
+  });
+  get("watermark-remove").addEventListener("click", async () => {
+    if (!branding.available || !window.confirm("Remove the saved watermark for this channel?")) return;
+    try {
+      await api(`/branding?channel_id=${encodeURIComponent(branding.channel_id)}`, "DELETE");
+      await checkBranding();
+      message.textContent = "Channel watermark removed.";
+    } catch (error) { message.textContent = error.message; }
+  });
+
   async function checkBranding() {
     const updated = await api("/branding");
     const form = get("branding-form");
@@ -62,7 +97,13 @@
     if (updated.channel_id !== branding.channel_id) form.reset();
     branding = updated;
     form.hidden = !branding.channel_id;
-    preview.hidden = !branding.available;
+    get("watermark-placement").hidden = !branding.available;
+    if (branding.placement) {
+      get("watermark-position").value = branding.placement.position;
+      get("watermark-size").value = branding.placement.size_percent;
+      get("watermark-opacity").value = branding.placement.opacity_percent;
+      previewPlacement();
+    }
     if (branding.available) {
       preview.src = `/api/youtube/branding/preview?channel_id=${encodeURIComponent(branding.channel_id)}&v=${Date.now()}`;
     } else preview.removeAttribute("src");

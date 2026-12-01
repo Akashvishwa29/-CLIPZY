@@ -8,12 +8,13 @@ import threading
 import time
 import re
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, RedirectResponse
 
-from .branding import MAX_LOGO_BYTES, logo_path, save_logo
+from .branding import MAX_LOGO_BYTES, logo_path, read_placement, save_logo, save_placement
 from .config import DEFAULT_WORK_ROOT
 from .youtube_auth import StudioError, YouTubeAuth
 from .youtube_review import CATEGORIES, Language, PublishReview, ReviewMetadata, StudioLibrary, local_metadata
@@ -145,8 +146,9 @@ def branding():
     profile = _selected_branding()
     if not profile:
         return {"channel_id": None, "available": False}
+    path = logo_path(library.root, profile["id"])
     return {"channel_id": profile["id"], "channel_name": profile["name"],
-            "available": logo_path(library.root, profile["id"]).is_file()}
+            "available": path.is_file(), "placement": read_placement(path)}
 
 
 @router.get("/branding/preview")
@@ -179,6 +181,35 @@ async def set_branding(channel_id: str = Form(...), watermark: UploadFile = File
     return branding()
 
 
+class BrandingPlacement(ChannelSelection):
+    position: Literal["top_left", "top_right", "bottom_left", "bottom_right"]
+    size_percent: int = Field(ge=8, le=30)
+    opacity_percent: int = Field(ge=15, le=100)
+
+
+@router.put("/branding/placement")
+def set_branding_placement(placement: BrandingPlacement):
+    profile = _selected_branding()
+    if not profile or profile["id"] != placement.channel_id:
+        raise HTTPException(409, "Select this channel again before changing its watermark.")
+    path = logo_path(library.root, placement.channel_id)
+    if not path.is_file():
+        raise HTTPException(404, "Save a PNG for this channel first.")
+    save_placement(path, placement.model_dump(exclude={"channel_id"}))
+    return branding()
+
+
+@router.delete("/branding")
+def remove_branding(channel_id: str):
+    profile = _selected_branding()
+    if not profile or profile["id"] != channel_id:
+        raise HTTPException(409, "Select this channel again before removing its watermark.")
+    path = logo_path(library.root, channel_id)
+    path.unlink(missing_ok=True)
+    path.with_suffix(".json").unlink(missing_ok=True)
+    return branding()
+
+
 def snapshot_branding(channel_id: str, work: Path) -> str:
     if not channel_id:
         return ""
@@ -192,6 +223,7 @@ def snapshot_branding(channel_id: str, work: Path) -> str:
         raise ValueError("This channel has no saved watermark.") from None
     snapshot = work / "watermark.png"
     snapshot.write_bytes(logo)
+    save_placement(snapshot, read_placement(source))
     return str(snapshot)
 
 

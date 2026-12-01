@@ -1318,3 +1318,18 @@ progress::-moz-progress-bar {
   white-space: pre-wrap;
   margin: 0.5rem 0;
 }
+
+.studio-branding-preview {
+  width: 7rem;
+  aspect-ratio: 9 / 16;
+  position: relative;
+  background: var(--bg, #111827);
+  border: 1px solid rgba(255, 255, 255, .2);
+  border-radius: .5rem;
+  margin-top: .5rem;
+}
+.studio-branding-preview img {
+  position: absolute;
+  object-fit: contain;
+  aspect-ratio: 1;
+}

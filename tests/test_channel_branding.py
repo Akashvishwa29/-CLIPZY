@@ -26,14 +26,15 @@ def _finished(response):
     return clip
 
 
-def _check_logo(path, channel):
+def _check_logo(path, channel, *, bottom_left=False):
     capture = cv2.VideoCapture(str(path))
     try:
         for timestamp in (1500, 5500):
             capture.set(cv2.CAP_PROP_POS_MSEC, timestamp)
             ok, frame = capture.read()
             assert ok
-            color = frame[84:100, 620:640].mean(axis=(0, 1))
+            region = frame[1150:1170, 85:105] if bottom_left else frame[84:100, 620:640]
+            color = region.mean(axis=(0, 1))
             assert color[channel] > 180
             assert max(value for index, value in enumerate(color) if index != channel) < 70
     finally:
@@ -75,8 +76,17 @@ def test_channel_watermarks_remain_isolated_and_export_on_both_routes(tmp_path, 
     response = client.post("/api/youtube/branding", headers=headers, data={"channel_id": "UCsecond"},
                            files={"watermark": ("logo.png", _logo((0, 255, 0, 255)), "image/png")})
     assert response.status_code == 200
+    placement = {"channel_id": "UCsecond", "position": "bottom_left", "size_percent": 20, "opacity_percent": 85}
+    assert client.put("/api/youtube/branding/placement", headers=headers, json=placement).status_code == 200
+    assert client.put("/api/youtube/branding/placement", headers=headers,
+                      json={**placement, "channel_id": "UCfirst"}).status_code == 409
+    assert client.put("/api/youtube/branding/placement", headers=headers,
+                      json={**placement, "opacity_percent": 0}).status_code == 422
     item = _finished(client.post("/api/compare/generate", data={
         **config, "local_path_a": str(a), "local_path_b": str(b), "category": "destruction",
         "watermark_channel_id": "UCsecond",
     }))
-    _check_logo(web._TEST_CONFIG["compare_output_dir_override"] / item["filename"], channel=1)
+    _check_logo(web._TEST_CONFIG["compare_output_dir_override"] / item["filename"], channel=1, bottom_left=True)
+    assert client.delete("/api/youtube/branding?channel_id=UCsecond", headers=headers).json()["available"] is False
+    active.update(id="UCfirst", name="First fixture")
+    assert client.get("/api/youtube/branding").json()["available"] is True

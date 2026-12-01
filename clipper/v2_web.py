@@ -24,7 +24,7 @@ from .instagram import InstagramManager
 from .long_highlight import LongHighlightOptions, run_long_highlight_pipeline
 from .planner import PlannerAnalyticsStore
 from .trends import CATEGORIES, TrendRadarStore
-from .youtube_auth import StudioError
+from .youtube_auth import API, StudioError, google_error, google_request
 from .youtube_review import make_context
 from . import youtube_web
 
@@ -123,6 +123,35 @@ def api_trend_history(category: str = Query(""), limit: int = Query(10)):
 @router.get("/api/trends/sources")
 def api_trend_sources():
     return {"sources": _trend_store().source_health(), "categories": list(CATEGORIES)}
+
+
+class YouTubeResearch(BaseModel):
+    region: str = Field(default="US", pattern=r"^[A-Za-z]{2}$")
+    topic: str = Field(default="", max_length=80)
+
+
+@router.post("/api/trends/youtube", dependencies=[Depends(youtube_web.require_studio_origin)])
+def api_youtube_research(payload: YouTubeResearch):
+    key = os.environ.get("CLIPZY_YOUTUBE_RESEARCH_API_KEY", "").strip()
+    profile = youtube_web._selected_branding() if not key else None
+    if not key and not profile:
+        return {"provenance": "unavailable", "items": [],
+                "notice": "Connect YouTube Studio or configure a restricted YouTube Data API key on the local server."}
+
+    def request(path):
+        url = API + path
+        if key:
+            status, _, data = google_request("GET", url, headers={"X-Goog-Api-Key": key})
+        else:
+            status, _, data = youtube_web.auth.authorized_request(profile["id"], "GET", url)
+        if status != 200:
+            raise google_error(status, data)
+        return data
+
+    try:
+        return _trend_store().research_youtube(payload.region, payload.topic, request)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
 
 
 # --- Phase 6: Content Planner & Channel Analytics ---
@@ -233,7 +262,7 @@ def api_planner_ics(channel_id: str = Query("")):
     )
 
 
-@router.get("/api/analytics")
+@router.get("/api/analytics", dependencies=[Depends(youtube_web.require_studio_origin)])
 def api_channel_analytics(channel_id: str = Query(""), refresh: int = Query(0)):
     cid = _active_channel_id(channel_id)
     token = ""
@@ -241,7 +270,9 @@ def api_channel_analytics(channel_id: str = Query(""), refresh: int = Query(0)):
         try:
             active_ch = _active_channel_profile()
             if active_ch.get("id") == cid:
-                token = youtube_web.auth.access_token() or ""
+                candidate, actual_id = youtube_web.auth.token()
+                if actual_id == cid:
+                    token = candidate
         except Exception:
             token = ""
     planner = _planner_store()

@@ -26,6 +26,45 @@
   const trItemsGrid = document.getElementById("trend-items-grid");
   const trHistory = document.getElementById("trend-history-list");
 
+  document.getElementById("youtube-research-run").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const status = document.getElementById("youtube-research-status");
+    const results = document.getElementById("youtube-research-results");
+    const topic = document.getElementById("youtube-research-topic").value.trim();
+    button.disabled = true;
+    status.textContent = "Loading YouTube observations…";
+    results.replaceChildren();
+    try {
+      const response = await fetch("/api/trends/youtube", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({region: trRegion.value, topic}),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error("Could not query YouTube.");
+      const label = data.mode === "search" ? "Recent videos ordered by views" : "Regional most-popular chart";
+      status.textContent = data.provenance === "unavailable" ? data.notice :
+        `YouTube · ${label} · ${data.provenance} · ${data.fetched_iso}${data.notice ? ` · ${data.notice}` : ""}`;
+      for (const video of data.items) {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = video.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = video.title;
+        const detail = document.createTextNode(` · ${video.channel} · ${video.published.slice(0, 10)}`);
+        item.append(link, detail);
+        results.append(item);
+      }
+      if (data.provenance !== "unavailable" && !data.items.length) {
+        status.textContent += " · No matching videos";
+      }
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   async function loadTrends(forceRefresh = false) {
     if (!trCategory) return;
     trRefresh.disabled = true;
@@ -231,9 +270,18 @@
       ytCard.append(
         el("span", provenanceClass(data.provenance), `YOUTUBE (${data.provenance})`),
         el("strong", "", yt.channel_title || data.channel_id),
-        el("div", "hint", `Subscribers: ${yt.subscriber_count} · Views: ${yt.view_count} · Videos: ${yt.video_count}`)
+        el("div", "hint", `Subscribers: ${yt.subscriber_count ?? "unavailable"} · Views: ${yt.view_count ?? "unavailable"} · Videos: ${yt.video_count ?? "unavailable"}`)
       );
       anCards.append(ytCard);
+      for (const video of data.recent_videos || []) {
+        const videoCard = el("div", "v2-card-item");
+        videoCard.append(
+          el("span", "v2-badge", "YOUTUBE"),
+          el("strong", "", video.title),
+          el("div", "hint", `Views: ${video.views ?? "unavailable"} · Likes: ${video.likes ?? "unavailable"} · Comments: ${video.comments ?? "unavailable"}`)
+        );
+        anCards.append(videoCard);
+      }
     }
 
     anRecs.replaceChildren();

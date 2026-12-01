@@ -37,7 +37,7 @@ YouTube retrieval requires internet access. If a replay is inaccessible, use a l
 
 ## YouTube Studio publishing
 
-Save a static PNG under **Channel watermark PNG** for the active channel. The preview shows the saved logo. In Create Clips or Compare, select **Apply [channel] watermark** to put that logo in the upper-right corner of the MP4. The checkbox starts off for each channel. Rendering the logo is a local operation.
+Save a static PNG under **Channel watermark PNG** for the active channel. The preview shows the saved logo. In Create Clips or Compare, select **Apply [channel] watermark** to burn that logo into the MP4. The default is the upper-right corner. You can change its corner, width and opacity with the placement preview or remove it from the active profile. The checkbox starts off for each channel. Rendering the logo is a local operation.
 
 Clipzy prepares a local title, description, hashtags, search tags, and category when a Create Clips or Compare render completes. Select **Review & Upload** from a generated clip, or find it in [YouTube Studio](http://127.0.0.1:8765/youtube). Edit or regenerate the draft in English, Hindi, or Roman Hinglish. Studio keeps its copy under the ignored `.work/youtube-studio/` directory, including after you clear a generation session or restart the app. **Remove Studio copy** frees local space and retains completed upload receipts.
 
@@ -58,6 +58,12 @@ Clipzy prepares a local title, description, hashtags, search tags, and category 
 Metadata and publishing use no AI service. Uploading uses Google OAuth and YouTube Data API v3 within the project's current allocation. A quota error pauses pending transfers. Clipzy does not enable billing or request quota increases. Google documents a dedicated upload bucket, so consult your project quota page for current limits. Google's November 2026 update removed the blanket private-only rule for unverified projects. Clipzy reports restrictions the API returns. If you know a project must use private visibility, add `"clipzy_private_only": true` at the top level of its local OAuth JSON. [Quota calculator](https://developers.google.com/youtube/data/determine_quota_cost), [YouTube API revision history](https://developers.google.com/youtube/data/revision_history)
 
 YouTube describes square or vertical videos up to three minutes as eligible for Shorts under its current rules. YouTube determines classification, processing and playback availability. Review your rights to the footage and included audio and effects before uploading. [YouTube Shorts eligibility](https://support.google.com/youtube/answer/15424877)
+
+## Direct YouTube research
+
+In Trend Radar, select a region and click **Research on YouTube**. Use a topic to see recent search results ordered by views. Leave the topic empty to see YouTube's regional popularity chart. Results are raw YouTube observations and appear separately from Clipzy's independently scored public feeds.
+
+Use a connected YouTube Studio channel or set `CLIPZY_YOUTUBE_RESEARCH_API_KEY` to a restricted YouTube Data API v3 key in the local server environment. Keep the key out of Git. The application caps research requests locally and caches recent observations. This uses read-only API operations. The public RSS radar and local clipping workflows also work without a YouTube credential. [Search documentation](https://developers.google.com/youtube/data/reference/rest/v3/search/list) · [Chart documentation](https://developers.google.com/youtube/data/reference/rest/v3/videos/list) · [Quota calculator](https://developers.google.com/youtube/data/determine_quota_cost)
 
 ## Use the command line
 

@@ -315,3 +315,37 @@ def test_create_spoken_hook_changes_the_rendered_opening(tmp_path, monkeypatch, 
     trace = json.loads((tmp_path / "work" / "editing_job.json").read_text())
     assert ("spoken hook" in trace["advanced_stages"]) is enabled
     _decode(Path(clip["output_mp4"]))
+
+
+@pytest.mark.parametrize("windowed", [False, True])
+def test_multilingual_cached_model_and_word_time_fallback(tmp_path, monkeypatch, windowed):
+    from types import SimpleNamespace
+
+    import huggingface_hub
+    import numpy as np
+
+    from clipper import transcribe
+    from clipper.config import RenderProfile
+
+    profile = RenderProfile.from_flags(low_resource=True)
+    monkeypatch.setattr(huggingface_hub, "try_to_load_from_cache", lambda repo, name: str(tmp_path / "cached" / name))
+    monkeypatch.setattr(transcribe, "probe_environment", lambda: SimpleNamespace(mlx_whisper_available=True, ram_gb=16))
+    monkeypatch.setattr(transcribe, "load_wav_float32", lambda path: np.ones(32_000, dtype=np.float32))
+    used = []
+
+    def local_model(samples, path, language, prompt):
+        used.append(path)
+        return {"language": "hi", "segments": [{"start": 0.2, "end": 0.8, "text": "जीटीए",
+            "words": [{"word": "जीटीए", "start": 0.2}]}]}
+
+    monkeypatch.setattr(transcribe, "_transcribe_chunk_mlx", local_model)
+    args = (tmp_path / "source.wav",)
+    if windowed:
+        result = transcribe.transcribe_audio_windows(*args, [(1, 2)], tmp_path / "transcript.json",
+                                                     profile, "hinglish")
+    else:
+        result = transcribe.transcribe_audio(*args, tmp_path / "transcript.json", profile, "hinglish", chunk_sec=1)
+    word = result.segments[-1].words[0]
+    assert (word.word, word.start, word.end) == ("GTA", 1.2, 1.3)
+    assert set(used) == {str(tmp_path / "cached")}
+    assert transcribe._preferred_mlx_model(profile, "hi", 8)[0] == profile.mlx_model_repo
