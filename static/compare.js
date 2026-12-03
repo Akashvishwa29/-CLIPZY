@@ -84,6 +84,7 @@
     const clearEl = document.getElementById(`cmp-clear-${tag}`);
     const fileEl = document.getElementById(`cmp-file-${tag}`);
     const pathEl = document.getElementById(`cmp-path-${tag}`);
+    const cloudEl = document.getElementById(`cmp-blob-${tag}`);
     const dropEl = document.getElementById(`cmp-drop-${tag}`);
     const browseEl = document.getElementById(`cmp-browse-${tag}`);
     const finderEl = document.getElementById(`cmp-finder-${tag}`);
@@ -168,6 +169,7 @@
     }
 
     function loadUploadedFile(file) {
+      cloudEl.value = "";
       errEl.hidden = true;
       pathEl.value = "";
       titleEl.textContent = file.name;
@@ -182,6 +184,17 @@
         infoEl.textContent = `${d} · ${r}`;
       };
     }
+
+    cloudEl.addEventListener("input", () => {
+      if (!cloudEl.value.trim()) {
+        resetMeta();
+        return;
+      }
+      fileEl.value = "";
+      pathEl.value = "";
+      resetMeta();
+      statusEl.textContent = "Cloud MP4 selected. Clipzy will verify it when you generate.";
+    });
 
     tabYt.addEventListener("click", () => setTab("youtube"));
     tabUp.addEventListener("click", () => setTab("upload"));
@@ -225,6 +238,7 @@
         const data = await res.json();
         if (data.path) {
           fileEl.value = "";
+          cloudEl.value = "";
           pathEl.value = data.path;
           probeRemoteOrPath({ localPath: data.path });
         }
@@ -256,7 +270,7 @@
       }
     });
 
-    return { urlEl, fileEl, pathEl, errEl, checkYouTube };
+    return { urlEl, fileEl, pathEl, cloudEl, errEl, checkYouTube };
   }
 
   const slotA = setupSlot("a");
@@ -557,8 +571,8 @@
     }
 
     const fd = new FormData();
-    const hasA = (slotMode.a === "youtube" && slotA.urlEl.value.trim()) || (slotMode.a === "upload" && ((slotA.fileEl.files && slotA.fileEl.files[0]) || slotA.pathEl.value.trim()));
-    const hasB = (slotMode.b === "youtube" && slotB.urlEl.value.trim()) || (slotMode.b === "upload" && ((slotB.fileEl.files && slotB.fileEl.files[0]) || slotB.pathEl.value.trim()));
+    const hasA = (slotMode.a === "youtube" && slotA.urlEl.value.trim()) || (slotMode.a === "upload" && ((slotA.fileEl.files && slotA.fileEl.files[0]) || slotA.pathEl.value.trim() || slotA.cloudEl.value.trim()));
+    const hasB = (slotMode.b === "youtube" && slotB.urlEl.value.trim()) || (slotMode.b === "upload" && ((slotB.fileEl.files && slotB.fileEl.files[0]) || slotB.pathEl.value.trim() || slotB.cloudEl.value.trim()));
 
     if (!hasA) {
       slotA.errEl.textContent = "Provide a YouTube URL or local video for Video A.";
@@ -582,10 +596,12 @@
     const isCloud = Boolean(window.clipzyCloudMode && window.clipzyCloudMode());
     const fA = slotA.fileEl.files && slotA.fileEl.files[0];
     const fB = slotB.fileEl.files && slotB.fileEl.files[0];
-    const sizeA = slotMode.a === "upload" && fA ? fA.size : 0;
-    const sizeB = slotMode.b === "upload" && fB ? fB.size : 0;
+    const cloudA = slotA.cloudEl.value.trim();
+    const cloudB = slotB.cloudEl.value.trim();
+    const sizeA = slotMode.a === "upload" && !cloudA && fA ? fA.size : 0;
+    const sizeB = slotMode.b === "upload" && !cloudB && fB ? fB.size : 0;
     if (isCloud && sizeA + sizeB > 4 * 1024 * 1024) {
-      const msg = "Cloud uploads are limited to 4 MB combined. Open Clipzy on your Mac with ./run_mac.sh for larger files.";
+      const msg = "Direct uploads are limited to 4 MB combined. For larger MP4s, paste their authorized cloud download links.";
       if (sizeA >= sizeB && sizeA > 0) {
         slotA.errEl.textContent = msg;
         slotA.errEl.hidden = false;
@@ -597,10 +613,12 @@
     }
 
     if (slotMode.a === "youtube") fd.append("youtube_url_a", slotA.urlEl.value.trim());
+    else if (cloudA) fd.append("blob_url_a", cloudA);
     else if (fA) fd.append("video_file_a", fA);
     else fd.append("local_path_a", slotA.pathEl.value.trim());
 
     if (slotMode.b === "youtube") fd.append("youtube_url_b", slotB.urlEl.value.trim());
+    else if (cloudB) fd.append("blob_url_b", cloudB);
     else if (fB) fd.append("video_file_b", fB);
     else fd.append("local_path_b", slotB.pathEl.value.trim());
 

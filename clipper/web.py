@@ -35,7 +35,7 @@ from .compare_pipeline import CompareJobOptions, run_compare_pipeline
 from .advanced_editing import PRESETS, AdvancedSettings
 from .config import DEFAULT_WORK_ROOT, STATIC_DIR, JobOptions, SUPPORTED_VIDEO_EXTS
 from .env_probe import probe_environment
-from .ingest import JobCancelled, YouTubeRetrievalError, probe_local_video, probe_youtube_metadata, validate_youtube_url
+from .ingest import JobCancelled, YouTubeRetrievalError, probe_local_video, probe_youtube_metadata, validate_youtube_url, youtube_runtime_status
 from .meme_history import MemeHistoryStore
 from .meme_providers import get_provider_statuses
 from .pipeline import run_local_pipeline, run_url_or_local_pipeline
@@ -200,6 +200,7 @@ def get_system_info():
         "low_resource": bool(_TEST_CONFIG["low_resource"]),
         "cloud_streaming": streaming,
         "blob_enabled": blob_on,
+        "youtube_runtime": youtube_runtime_status(),
     }
 
 
@@ -415,7 +416,8 @@ def _run_job_worker(
         )
         _emit_snapshot()
     except Exception as exc:
-        logger.exception("Job failed")
+        if not isinstance(exc, YouTubeRetrievalError):
+            logger.exception("Job failed")
         _set_state(
             status="failed",
             stage="Failed",
@@ -571,9 +573,11 @@ async def generate_clips(
         try:
             chosen_file = download_blob_to_file(blob_clean, dest)
             uploaded_temp = dest
-        except Exception as exc:
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except Exception:
             dest.unlink(missing_ok=True)
-            raise HTTPException(status_code=400, detail=f"Could not fetch uploaded Blob video: {exc}") from exc
+            raise HTTPException(status_code=400, detail="Cloud MP4 transfer did not complete.") from None
     elif path_clean:
         p = Path(path_clean).expanduser()
         if not p.exists() or not p.is_file():
@@ -882,7 +886,8 @@ def _run_compare_worker(
         )
         _emit_snapshot()
     except Exception as exc:
-        logger.exception("Compare job failed")
+        if not isinstance(exc, YouTubeRetrievalError):
+            logger.exception("Compare job failed")
         _set_compare_state(
             status="failed",
             stage="Failed",
@@ -922,9 +927,11 @@ def _resolve_compare_source(
             download_blob_to_file(bu, dest)
             temps.append(dest)
             return dest
-        except Exception as exc:
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Video {tag}: {exc}") from None
+        except Exception:
             dest.unlink(missing_ok=True)
-            raise HTTPException(status_code=400, detail=f"Video {tag}: could not fetch Blob video: {exc}") from exc
+            raise HTTPException(status_code=400, detail=f"Video {tag}: cloud MP4 transfer did not complete.") from None
     lp = local_path.strip().strip('"').strip("'")
     if lp:
         p = Path(lp).expanduser()

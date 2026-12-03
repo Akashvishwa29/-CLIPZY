@@ -9,13 +9,13 @@ import subprocess
 import sys
 import threading
 from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import numpy as np
 
-from .cloud_blob import cloud_streaming_enabled
 from .config import SUPPORTED_VIDEO_EXTS
 
 logger = logging.getLogger("clipper.ingest")
@@ -47,6 +47,7 @@ class YouTubeRetrievalError(RuntimeError):
 
 def _youtube_failure(diagnostics: str) -> YouTubeRetrievalError:
     text = diagnostics.lower().replace("’", "'")
+    reason = None
     # Bot messages also contain "sign in". Classify them before account errors.
     if any(marker in text for marker in ("not a bot", "not a robot", "captcha", "unusual traffic", "bot verification")):
         code = "bot_verification"
@@ -58,8 +59,12 @@ def _youtube_failure(diagnostics: str) -> YouTubeRetrievalError:
                    r"not available in your country|geo.restrict|blocked in your country|forbidden", text):
         code = "restricted"
         message = "YouTube denied or rate-limited this request. Clipzy stopped retrieval."
-    elif re.search(r"sign[ -]in|log[ -]in|authenticat|private video|members.only|age.restrict|"
-                   r"confirm your age|http(?: error)?\D*401\b|\bunauthorized\b", text):
+    elif re.search(r"confirm your age|age[ -]restricted|age verification", text):
+        code = "authentication_required"
+        message = "YouTube requires age verification for this video."
+        reason = "age_verification"
+    elif re.search(r"sign[ -]in|log[ -]in|authenticat|private video|members.only|"
+                   r"http(?: error)?\D*401\b|\bunauthorized\b", text):
         code = "authentication_required"
         message = "YouTube requires an authorized account for this video."
     elif "timed out" in text:
@@ -72,9 +77,8 @@ def _youtube_failure(diagnostics: str) -> YouTubeRetrievalError:
         code = "retrieval_failed"
         message = "Clipzy could not retrieve this YouTube video. Check the link and that the replay is available."
 
-    if cloud_streaming_enabled():
-        message += " On your Mac, run ./run_mac.sh from the Clipzy folder for local processing."
-    message += " For your own upload, sign in to YouTube Studio and download it there. Use Upload Video with an authorized MP4."
+    logger.warning("YouTube retrieval stopped: category=%s reason=%s", code, reason or code)
+    message += " For your own upload, export it from YouTube Studio. In Upload Video, choose an authorized MP4 or paste its cloud download link."
     return YouTubeRetrievalError(code, message)
 
 
@@ -198,6 +202,21 @@ def probe_local_video(video_path: str | Path) -> VideoInfo:
     )
 
 
+def youtube_runtime_status() -> dict[str, str | bool | None]:
+    packages = {}
+    for key, package in (("yt_dlp", "yt-dlp"), ("ejs", "yt-dlp-ejs")):
+        try:
+            packages[key] = version(package)
+        except PackageNotFoundError:
+            packages[key] = None
+    return {
+        **packages,
+        "node_available": bool(shutil.which("node")),
+        "ffmpeg_available": bool(shutil.which("ffmpeg")),
+        "ffprobe_available": bool(shutil.which("ffprobe")),
+    }
+
+
 def _ytdlp_cmd() -> List[str]:
     cmd = [
         sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-plugin-dirs",
@@ -281,7 +300,7 @@ def _parse_heatmap(info: Dict[str, Any]) -> Optional[List[Dict[str, float]]]:
 def probe_youtube_metadata(url: str) -> Dict[str, Any]:
     """Validate source availability and fetch metadata via yt-dlp without bypassing controls."""
     cleaned = validate_youtube_url(url)
-    fields = "id,title,duration,is_live,live_status,filesize_approx,heatmap"
+    fields = "id,title,duration,is_live,live_status,filesize_approx,heatmap,width,height,fps"
     cmd = _ytdlp_cmd() + ["--skip-download", "--print", f"%(.{{{fields}}})j", cleaned]
     try:
         res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90)

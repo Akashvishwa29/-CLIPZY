@@ -245,7 +245,16 @@ clearUrlBtn.addEventListener("click", () => {
 });
 
 // Upload & Dropzone
+const cloudMp4Input = document.getElementById("cloud-mp4-url");
+cloudMp4Input.addEventListener("input", () => {
+  if (!cloudMp4Input.value.trim()) return;
+  fileInput.value = "";
+  localPathInput.value = "";
+  selectedFilePill.hidden = true;
+});
+
 function showSelectedFile(name, bytes) {
+  cloudMp4Input.value = "";
   const sizeStr = bytes ? ` (${(bytes / (1024 * 1024)).toFixed(1)} MB)` : "";
   selectedFileName.textContent = `${name}${sizeStr}`;
   selectedFilePill.hidden = false;
@@ -858,6 +867,7 @@ form.addEventListener("submit", async (e) => {
   const ytVal = urlInput.value.trim();
   const hasFile = Boolean(fileInput.files && fileInput.files[0]);
   const hasLocalPath = Boolean(localPathInput.value.trim());
+  const cloudMp4Url = cloudMp4Input.value.trim();
 
   if (activeSourceMode === "youtube") {
     if (!ytVal) {
@@ -873,9 +883,9 @@ form.addEventListener("submit", async (e) => {
       urlInput.focus();
       return;
     }
-  } else if (!hasFile && !hasLocalPath) {
+  } else if (!hasFile && !hasLocalPath && !cloudMp4Url) {
     procSection.hidden = false;
-    procErrorEl.textContent = "Drop a video file or click Browse Files first.";
+    procErrorEl.textContent = "Choose a video file or paste an authorized cloud MP4 link.";
     procErrorEl.hidden = false;
     return;
   }
@@ -902,10 +912,12 @@ form.addEventListener("submit", async (e) => {
   const fd = new FormData();
   if (activeSourceMode === "youtube") {
     fd.append("youtube_url", ytVal);
+  } else if (cloudMp4Url) {
+    fd.append("blob_url", cloudMp4Url);
   } else if (hasFile) {
     if (cloudStreamingMode && fileInput.files[0].size > 4 * 1024 * 1024) {
       procSection.hidden = false;
-      procErrorEl.textContent = "Cloud uploads are limited to 4 MB. Open Clipzy on your Mac with ./run_mac.sh for larger files.";
+      procErrorEl.textContent = "Direct uploads are limited to 4 MB. For a larger MP4, paste its authorized cloud download link.";
       procErrorEl.hidden = false;
       return;
     }

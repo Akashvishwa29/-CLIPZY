@@ -1,8 +1,10 @@
 """Tests for Vercel cloud streaming, Blob storage helpers, and serverless safety."""
 from __future__ import annotations
 
+import io
 import json
 import subprocess
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,6 +24,7 @@ def test_validate_vercel_blob_url_accepts_official_and_rejects_arbitrary():
         "https://abc123def456.private.blob.vercel-storage.com/uploads/raw.mp4"
     )
     assert ok_priv.startswith("https://")
+    assert cloud_blob.validate_vercel_blob_url(ok_priv + "?signed=fixture").endswith("?signed=fixture")
 
     for bad in [
         "",
@@ -29,9 +32,41 @@ def test_validate_vercel_blob_url_accepts_official_and_rejects_arbitrary():
         "https://127.0.0.1:8765/api/clips/v.mp4",
         "https://evil.example.com/public.blob.vercel-storage.com/v.mp4",
         "file:///etc/passwd",
+        "https://user@abc123.private.blob.vercel-storage.com/v.mp4",
+        "https://abc123.private.blob.vercel-storage.com:123/v.mp4",
+        "https://abc123.private.blob.vercel-storage.com/v.m3u8",
+        "https://abc123.private.blob.vercel-storage.com/v.mp4#fragment",
     ]:
         with pytest.raises(ValueError):
             cloud_blob.validate_vercel_blob_url(bad)
+
+
+def test_cloud_mp4_passes_signed_query_without_credentials(tmp_path):
+    data = b"\x00\x00\x00\x18ftypmp42" + b"fixture"
+    response = io.BytesIO(data)
+    response.headers = {"Content-Length": str(len(data))}
+    url = "https://abc123.private.blob.vercel-storage.com/input.mp4?signed=fixture"
+    dest = tmp_path / "input.mp4"
+    with patch.object(cloud_blob.urllib.request, "build_opener") as build:
+        request = build.return_value.open
+        request.return_value = response
+        assert cloud_blob.download_blob_to_file(url, dest) == dest
+        sent = request.call_args.args[0]
+        assert sent.full_url == url
+        assert "Authorization" not in sent.headers
+        assert isinstance(build.call_args.args[0], cloud_blob._NoBlobRedirects)
+    assert dest.read_bytes() == data
+
+
+def test_cloud_mp4_does_not_leak_signed_url_or_follow_redirect(tmp_path):
+    url = "https://abc123.private.blob.vercel-storage.com/input.mp4?signed=fixture"
+    dest = tmp_path / "input.mp4"
+    with patch.object(cloud_blob.urllib.request, "build_opener") as build:
+        build.return_value.open.side_effect = urllib.error.HTTPError(url, 302, "Redirect", {}, None)
+        with pytest.raises(ValueError, match="did not return a direct file") as result:
+            cloud_blob.download_blob_to_file(url, dest)
+        assert "signed" not in str(result.value)
+    assert not dest.exists()
 
 
 def test_system_info_reports_cloud_flags(monkeypatch):
@@ -63,10 +98,11 @@ def test_hosted_publishing_keeps_desktop_routes_disabled(monkeypatch):
 @pytest.mark.parametrize(("diagnostic", "code", "message"), [
     ("Sign in to confirm you’re not a bot", "bot_verification", "requested bot verification"),
     ("Sign in if you've been granted access to this private video", "authentication_required", "authorized account"),
+    ("Sign in to confirm your age", "authentication_required", "requires age verification"),
     ("This video is DRM protected", "restricted", "DRM-protected"),
     ("HTTP Error 429: Too Many Requests", "restricted", "rate-limited"),
 ])
-def test_cloud_youtube_failures_are_actionable_and_sanitized(monkeypatch, diagnostic, code, message):
+def test_cloud_youtube_failures_are_actionable_and_sanitized(monkeypatch, caplog, diagnostic, code, message):
     monkeypatch.setenv("VERCEL", "1")
     url = "https://www.youtube.com/watch?v=fixture1234"
     client = TestClient(web.app, base_url="https://clipzy.example")
@@ -77,9 +113,12 @@ def test_cloud_youtube_failures_are_actionable_and_sanitized(monkeypatch, diagno
         assert response.status_code == 400
         assert response.json()["code"] == code
         assert message in response.json()["detail"]
-        assert "./run_mac.sh" in response.json()["detail"]
+        assert "./run_mac.sh" not in response.json()["detail"]
         assert "Upload Video" in response.json()["detail"]
         assert "signed-media" not in response.text
+        reason = "age_verification" if "confirm your age" in diagnostic else code
+        assert f"YouTube retrieval stopped: category={code} reason={reason}" in caplog.text
+        assert "signed-media" not in caplog.text
         command.assert_called_once()
         args = command.call_args.args[0]
         assert "--ignore-config" in args and "--no-plugin-dirs" in args

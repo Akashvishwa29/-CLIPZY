@@ -466,9 +466,11 @@ async def api_long_highlight_generate(
         try:
             source = download_blob_to_file(blob_url.strip(), dest)
             uploaded_temp = dest
-        except Exception as exc:
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except Exception:
             dest.unlink(missing_ok=True)
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(status_code=400, detail="Cloud MP4 transfer did not complete.") from None
     elif local_path.strip():
         p = Path(local_path.strip().strip('"').strip("'")).expanduser()
         if not p.is_file():

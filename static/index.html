@@ -113,12 +113,16 @@
               <button type="button" id="clear-url-btn" class="btn-secondary">Clear</button>
             </div>
             <p id="url-inline-error" class="alert-err" style="margin-top: 0.65rem" hidden></p>
-            <p class="hint">If YouTube blocks the URL, <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">sign in to YouTube Studio</a> and download your own upload under Content. Select the MP4 under Upload Video. For larger files, run <code>./run_mac.sh</code> on your Mac.</p>
+            <p class="hint">If YouTube blocks the URL, <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">sign in to YouTube Studio</a> and download your own upload under Content. Select the MP4 under Upload Video. Or paste an authorized cloud MP4 link.</p>
           </div>
 
           <div id="panel-upload" role="tabpanel" aria-labelledby="tab-upload" hidden>
             <input type="file" id="video_file" name="video_file" class="visually-hidden" accept=".mp4,.mov,.mkv,.webm,video/*">
             <input type="hidden" id="local_path" name="local_path">
+            <label class="hint" for="cloud-mp4-url">Authorized cloud MP4 link</label>
+            <input type="url" id="cloud-mp4-url" class="input-control" placeholder="Vercel Blob MP4 download URL"
+              autocomplete="off" spellcheck="false" maxlength="8192">
+            <p class="hint">Use a direct public or signed private Vercel Blob download link for an MP4 you may use.</p>
             <div id="upload-dropzone" class="dropzone">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#8B5CF6" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               <div><strong>Drag and drop your video here</strong></div>
@@ -420,7 +424,7 @@
         </div>
 
         <form id="compare-form" style="margin-top: 1.35rem" novalidate>
-          <p class="hint">If a YouTube URL is blocked, <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">download your own upload from YouTube Studio</a> and choose Upload Video for that source. Run <code>./run_mac.sh</code> on your Mac to process larger MP4s locally.</p>
+          <p class="hint">If a YouTube URL is blocked, <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">download your own upload from YouTube Studio</a> and choose Upload Video for that source. You can also use an authorized cloud MP4 link.</p>
           <div class="compare-sources-grid">
             <!-- VIDEO A CARD -->
             <div class="card compare-card" data-slot="a">
@@ -446,6 +450,10 @@
               <div id="cmp-panel-up-a" role="tabpanel" aria-labelledby="cmp-tab-up-a" hidden>
                 <input type="file" id="cmp-file-a" class="visually-hidden" accept=".mp4,.mov,.mkv,.webm,video/*">
                 <input type="hidden" id="cmp-path-a">
+                <label class="hint" for="cmp-blob-a">Authorized cloud MP4 link</label>
+                <input type="url" id="cmp-blob-a" class="input-control" placeholder="Vercel Blob MP4 download URL"
+                  autocomplete="off" spellcheck="false" maxlength="8192">
+                <p class="hint">Use a direct public or signed private Vercel Blob download link for an MP4 you may use.</p>
                 <div id="cmp-drop-a" class="dropzone">
                   <div><strong>Drop Video A here</strong></div>
                   <div class="hint">MP4, MOV, MKV, WEBM</div>
@@ -489,6 +497,10 @@
               <div id="cmp-panel-up-b" role="tabpanel" aria-labelledby="cmp-tab-up-b" hidden>
                 <input type="file" id="cmp-file-b" class="visually-hidden" accept=".mp4,.mov,.mkv,.webm,video/*">
                 <input type="hidden" id="cmp-path-b">
+                <label class="hint" for="cmp-blob-b">Authorized cloud MP4 link</label>
+                <input type="url" id="cmp-blob-b" class="input-control" placeholder="Vercel Blob MP4 download URL"
+                  autocomplete="off" spellcheck="false" maxlength="8192">
+                <p class="hint">Use a direct public or signed private Vercel Blob download link for an MP4 you may use.</p>
                 <div id="cmp-drop-b" class="dropzone">
                   <div><strong>Drop Video B here</strong></div>
                   <div class="hint">MP4, MOV, MKV, WEBM</div>

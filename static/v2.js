@@ -395,7 +395,10 @@
       const fileEl = document.getElementById("video_file");
       const pathEl = document.getElementById("local_path");
       const fd = new FormData();
-      if (fileEl && fileEl.files && fileEl.files[0]) fd.append("video_file", fileEl.files[0]);
+      const cloudUrl = document.getElementById("tab-upload").getAttribute("aria-selected") === "true"
+        ? document.getElementById("cloud-mp4-url").value.trim() : "";
+      if (cloudUrl) fd.append("blob_url", cloudUrl);
+      else if (fileEl && fileEl.files && fileEl.files[0]) fd.append("video_file", fileEl.files[0]);
       else if (pathEl && pathEl.value.trim()) fd.append("local_path", pathEl.value.trim());
       else if (ytEl && ytEl.value.trim()) fd.append("youtube_url", ytEl.value.trim());
       else {
