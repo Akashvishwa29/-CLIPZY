@@ -170,3 +170,9 @@ cd /Users/av/Codes/Cliper
 - Confirmed the installed, macOS-pinned, and Vercel-pinned yt-dlp version was already `2026.11.23`, the current stable release. Vercel continues to make anonymous requests for permitted URLs. Bot verification, account requirements and provider restrictions have separate messages. The downloader ignores ambient config and plugins, and section retrieval stops on access denials.
 - Create Clips and Compare link to official YouTube Studio for browser sign-in and permitted exports of the user's own uploads. Both use their existing Upload Video paths to process authorized MP4 files on the Mac. Personal browser cookies stay outside Clipzy and common cookie-export names are excluded from Git and Vercel.
 - The cloud error path was checked with a local cloud-mode fixture. Live Vercel and account sign-in were outside that fixture. For post-deploy validation, use an explicitly authorized source and confirm the resulting cloud response and the local MP4 fallback.
+
+## Cloud audit and publishing diagnostics (2026-12-04)
+
+- Audited the request-bound Vercel engine, local processing, Studio persistence, Trend Radar and current provider limits. Compared Operator Clipper's six requested account and publishing files. The setup PDF was unavailable in the supplied workspace.
+- The hosted Studio now explains its Web OAuth dependency and exposes the manual MP4 upload handoff. The Desktop path has setup guidance, a live channel check when authorized, and copyable allowlisted diagnostics. Hosted mode rejects Desktop OAuth even on a loopback host header and hides the local Instagram token and publish forms.
+- Baseline recovery bundle verified in ignored `.work/recovery/cloud-audit/`. The next phase is the authenticated worker pilot in ROADMAP.md. Persistent jobs, cloud Web OAuth, and phone-to-cloud acceptance remain open.

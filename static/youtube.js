@@ -12,6 +12,11 @@
   let confirmationVersion = 0;
   let uploading = false;
   let jobsRequest = null;
+  const desktopOAuth = location.protocol === "http:" && location.hostname === "127.0.0.1";
+  let connectionStatus = desktopOAuth ? "unchecked" : "web_oauth_unavailable";
+  const diagnosticCodes = new Set([
+    "configuration", "keychain", "disconnected", "network", "authorization",
+  ]);
 
   async function api(path, method = "GET", body) {
     const response = await fetch(`/api/youtube${path}`, {
@@ -138,6 +143,8 @@
 
   async function checkAccount(refresh = false) {
     const next = await api(`/account?refresh=${refresh}`);
+    connectionStatus = next.channel ? (refresh ? "verified" : "connected")
+      : diagnosticCodes.has(next.error_code) ? next.error_code : "channel_unavailable";
     if (next.channel?.id !== account.channel?.id) invalidateConfirmation();
     account = next;
     const channel = account.channel;
@@ -159,6 +166,7 @@
     get("connect").textContent = profiles.length ? "Connect another channel" : "Connect YouTube Account";
     get("connect-form").hidden = false;
     get("connect").disabled = !account.configured || account.error_code === "keychain";
+    get("desktop-setup").hidden = account.configured;
     get("disconnect").hidden = !channel && !account.authorization_saved;
     updateDestination();
     await checkBranding();
@@ -238,6 +246,14 @@
   }
 
   async function activate() {
+    if (!desktopOAuth) {
+      get("account-status").textContent = "Hosted YouTube connection is unavailable.";
+      get("connect-form").hidden = true;
+      get("check").hidden = true;
+      get("web-setup").hidden = false;
+      get("clips").textContent = "Find available MP4s under Generated Clips.";
+      return;
+    }
     const url = new URL(location.href);
     const status = url.searchParams.get("connection");
     if (status) {
@@ -252,7 +268,10 @@
       url.searchParams.delete("connection");
       history.replaceState(history.state, "", url);
     }
-    const check = checkAccount().catch(report);
+    const check = checkAccount().catch((error) => {
+      connectionStatus = "request_failed";
+      report(error);
+    });
     refreshJobs().catch(report);
     const result = await api("/clips");
     draftList = result.clips;
@@ -273,7 +292,29 @@
     if (event.detail === "youtube") activate().catch(report);
     else get("video").pause();
   });
-  get("check").addEventListener("click", () => checkAccount(true).catch(report));
+  get("check").addEventListener("click", async () => {
+    const button = get("check");
+    button.disabled = true;
+    try {
+      await checkAccount(true);
+      message.textContent = account.channel ? "Google verified the selected YouTube channel."
+        : get("account-status").textContent;
+    } catch (error) {
+      connectionStatus = "request_failed";
+      report(error);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  get("diagnostics").addEventListener("click", async () => {
+    const diagnostic = `Clipzy YouTube Studio\nMode: ${desktopOAuth ? "desktop" : "hosted"}\nStatus: ${connectionStatus}`;
+    try {
+      await navigator.clipboard.writeText(diagnostic);
+      message.textContent = "Connection diagnostics copied.";
+    } catch {
+      message.textContent = diagnostic;
+    }
+  });
   get("select-channel").addEventListener("change", async (event) => {
     const select = event.currentTarget;
     select.disabled = true;
@@ -550,10 +591,12 @@
       }
     });
   });
-  setInterval(() => {
-    if (location.pathname === "/youtube" && !document.hidden) refreshJobs().catch(report);
-  }, 1600);
-
   if (location.pathname === "/youtube") activate().catch(report);
-  else checkBranding().catch(() => {});
+  else if (desktopOAuth) checkBranding().catch(() => {});
+
+  if (desktopOAuth) {
+    setInterval(() => {
+      if (location.pathname === "/youtube" && !document.hidden) refreshJobs().catch(report);
+    }, 1600);
+  }
 })();

@@ -919,7 +919,22 @@
             <button id="studio-connect" class="btn-secondary" type="submit" disabled>Connect YouTube Account</button>
           </form>
           <button id="studio-disconnect" class="btn-secondary" type="button" hidden>Disconnect account</button>
-          <button id="studio-check" class="btn-secondary" type="button">Check connection</button>
+          <button id="studio-check" class="btn-secondary" type="button">Test connection</button>
+          <button id="studio-diagnostics" class="btn-secondary" type="button">Copy diagnostics</button>
+          <details id="studio-desktop-setup" class="studio-privacy" hidden>
+            <summary>Set up Desktop OAuth</summary>
+            <ol>
+              <li>Enable YouTube Data API v3 and configure the Google OAuth consent screen. Add your Google account as a test user if the app is in testing.</li>
+              <li>Create a <strong>Desktop app</strong> OAuth client and download its JSON from Google Cloud Console.</li>
+              <li>Save the JSON on your Mac at <code>.work/youtube-credentials.json</code> in your Clipzy folder, then select Test connection.</li>
+            </ol>
+            <p class="hint">Keep the JSON private. Clipzy reads it from disk and stores channel authorization in macOS Keychain.</p>
+            <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Open Google Cloud credentials</a>
+          </details>
+          <div id="studio-web-setup" hidden>
+            <p class="hint">This hosted dashboard needs a Google Web application OAuth client, a registered HTTPS callback, and private account storage before it can connect channels.</p>
+            <a class="btn-secondary" href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">Open YouTube Studio to upload an MP4</a>
+          </div>
           <form id="studio-branding-form" hidden>
             <label for="studio-watermark-file">Channel watermark PNG</label>
             <input type="file" id="studio-watermark-file" accept="image/png" required>

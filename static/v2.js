@@ -457,9 +457,14 @@
   const igRights = document.getElementById("ig-confirm-rights");
   const igPro = document.getElementById("ig-confirm-pro");
   const igPubResult = document.getElementById("ig-publish-result");
+  const localInstagram = location.protocol === "http:" && location.hostname === "127.0.0.1";
 
   async function loadInstagramStatus() {
     if (!igStatus) return;
+    if (!localInstagram) {
+      igStatus.textContent = "Download your MP4 from Generated Clips and upload it in Instagram.";
+      return;
+    }
     try {
       const res = await fetch("/api/instagram/status");
       if (!res.ok) {
@@ -477,7 +482,9 @@
     } catch (_) {}
   }
 
-  if (igConnectForm) {
+  if (igConnectForm) igConnectForm.hidden = !localInstagram;
+  if (igPubForm) igPubForm.hidden = !localInstagram;
+  if (localInstagram && igConnectForm) {
     igConnectForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       igPubResult.textContent = "";
@@ -495,13 +502,13 @@
       await loadInstagramStatus();
     });
   }
-  if (igDisconnect) {
+  if (localInstagram && igDisconnect) {
     igDisconnect.addEventListener("click", async () => {
       await fetch("/api/instagram/disconnect", { method: "POST" });
       await loadInstagramStatus();
     });
   }
-  if (igPubForm) {
+  if (localInstagram && igPubForm) {
     igPubForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       igPubResult.textContent = "Sending publish request...";

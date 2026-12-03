@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, RedirectResponse
 
 from .branding import MAX_LOGO_BYTES, logo_path, read_placement, save_logo, save_placement
+from .cloud_blob import cloud_streaming_enabled
 from .config import DEFAULT_WORK_ROOT
 from .youtube_auth import StudioError, YouTubeAuth
 from .youtube_review import CATEGORIES, Language, PublishReview, ReviewMetadata, StudioLibrary, local_metadata
@@ -39,6 +40,8 @@ def _approval_digest(clip_id, digest, review):
 
 
 def loopback_origin(request: Request):
+    if cloud_streaming_enabled():
+        raise HTTPException(403, "Desktop publishing is unavailable on the hosted dashboard.")
     host = request.headers.get("host", "")
     if not re.fullmatch(r"127\.0\.0\.1(?::[0-9]{1,5})?", host):
         raise HTTPException(403, "Open YouTube Studio through 127.0.0.1.")

@@ -47,6 +47,19 @@ def test_system_info_reports_cloud_flags(monkeypatch):
     assert sys_info2["blob_enabled"] is True
 
 
+def test_hosted_publishing_keeps_desktop_routes_disabled(monkeypatch):
+    monkeypatch.setenv("VERCEL", "1")
+    client = TestClient(web.app, base_url="http://127.0.0.1:8765")
+    with patch.object(web.youtube_web.auth, "begin") as begin, patch.object(
+        web.youtube_web.auth, "finish"
+    ) as finish:
+        assert client.post("/api/youtube/connect", data={"accepted": "true"}).status_code == 403
+        assert client.get("/?code=fixture&state=fixture").status_code == 403
+        assert client.get("/api/instagram/status").status_code == 403
+        begin.assert_not_called()
+        finish.assert_not_called()
+
+
 @pytest.mark.parametrize(("diagnostic", "code", "message"), [
     ("Sign in to confirm you’re not a bot", "bot_verification", "requested bot verification"),
     ("Sign in if you've been granted access to this private video", "authentication_required", "authorized account"),
