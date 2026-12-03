@@ -2,12 +2,17 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 
 echo "=== AI Viral Clipper — macOS Apple Silicon Installer ==="
 
 if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
   echo "FFmpeg/FFprobe not found. Install via Homebrew first: brew install ffmpeg"
   exit 1
+fi
+
+if ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' >/dev/null 2>&1; then
+  echo "Node.js 22+ is needed for YouTube retrieval. Install it via Homebrew: brew install node"
 fi
 
 PY_BIN=""

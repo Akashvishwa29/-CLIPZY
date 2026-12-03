@@ -19,7 +19,7 @@ from dataclasses import replace
 from .branding import logo_path
 from .cloud_blob import blob_enabled, download_blob_to_file, upload_clip_to_blob
 from .config import DEFAULT_WORK_ROOT, SUPPORTED_VIDEO_EXTS
-from .ingest import validate_youtube_url
+from .ingest import YouTubeRetrievalError, validate_youtube_url
 from .instagram import InstagramManager
 from .long_highlight import LongHighlightOptions, run_long_highlight_pipeline
 from .planner import PlannerAnalyticsStore
@@ -395,7 +395,8 @@ def _run_long_worker(source: str | Path, uploaded_temp: Optional[Path], opts: Lo
         )
         _emit_snap()
     except Exception as exc:
-        logger.exception("Long highlight failed")
+        if not isinstance(exc, YouTubeRetrievalError):
+            logger.exception("Long highlight failed")
         _set_long_state(status="failed", stage="Failed", elapsed_sec=round(time.time() - t0, 1), message="Failed", error=str(exc))
         _emit_snap()
     finally:

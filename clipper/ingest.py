@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
+import time
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -16,6 +19,7 @@ from urllib.parse import urlparse
 
 import numpy as np
 
+from .cloud_blob import cloud_streaming_enabled
 from .config import SUPPORTED_VIDEO_EXTS
 
 logger = logging.getLogger("clipper.ingest")
@@ -46,7 +50,8 @@ class YouTubeRetrievalError(RuntimeError):
 
 
 def _youtube_failure(diagnostics: str) -> YouTubeRetrievalError:
-    text = diagnostics.lower().replace("’", "'")
+    errors = [line for line in diagnostics.splitlines() if line.lstrip().startswith("ERROR:")]
+    text = ("\n".join(errors) if errors else diagnostics).lower().replace("’", "'")
     reason = None
     # Bot messages also contain "sign in". Classify them before account errors.
     if any(marker in text for marker in ("not a bot", "not a robot", "captcha", "unusual traffic", "bot verification")):
@@ -211,6 +216,7 @@ def youtube_runtime_status() -> dict[str, str | bool | None]:
             packages[key] = None
     return {
         **packages,
+        "mode": "cloud" if cloud_streaming_enabled() else "local",
         "node_available": bool(shutil.which("node")),
         "ffmpeg_available": bool(shutil.which("ffmpeg")),
         "ffprobe_available": bool(shutil.which("ffprobe")),
@@ -218,9 +224,10 @@ def youtube_runtime_status() -> dict[str, str | bool | None]:
 
 
 def _ytdlp_cmd() -> List[str]:
+    socket_timeout = "15" if cloud_streaming_enabled() else "30"
     cmd = [
         sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-plugin-dirs",
-        "--no-warnings", "--no-playlist", "--socket-timeout", "15",
+        "--no-warnings", "--no-playlist", "--socket-timeout", socket_timeout,
         "--extractor-retries", "0", "--retries", "0", "--fragment-retries", "0",
         "--abort-on-unavailable-fragments",
     ]
@@ -235,52 +242,63 @@ def _run_cancellable(
     cancel_event: Optional[threading.Event] = None,
     timeout: int = 3600,
 ) -> Tuple[int, str]:
-    """Run subprocess while streaming stdout lines and honoring cancel_event."""
-    proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        bufsize=1,
-    )
-    lines: List[str] = []
+    """Stream progress, enforcing the deadline even when a child holds stdout open."""
+    deadline = time.monotonic() + timeout
+    isolated = os.name == "posix"
+    with subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        encoding="utf-8", errors="replace", bufsize=1, start_new_session=isolated,
+    ) as proc:
+        finished = threading.Event()
+        timed_out = threading.Event()
+        lines: List[str] = []
 
-    def _watch_cancel():
-        while proc.poll() is None:
-            if cancel_event and cancel_event.is_set():
-                proc.terminate()
-                try:
-                    proc.wait(timeout=3)
-                except subprocess.TimeoutExpired:
+        def stop_processes() -> None:
+            try:
+                if isolated:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
                     proc.kill()
-                return
-            threading.Event().wait(0.25)
+            except ProcessLookupError:
+                pass
 
-    watcher = threading.Thread(target=_watch_cancel, daemon=True) if cancel_event else None
-    if watcher:
+        def watch() -> None:
+            while not finished.is_set():
+                if cancel_event and cancel_event.is_set():
+                    stop_processes()
+                    return
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    timed_out.set()
+                    stop_processes()
+                    return
+                finished.wait(min(remaining, 0.25))
+
+        watcher = threading.Thread(target=watch, daemon=True)
         watcher.start()
+        try:
+            assert proc.stdout is not None
+            for raw in proc.stdout:
+                line = raw.strip()
+                if line:
+                    lines.append(line)
+                    if len(lines) > 20:
+                        lines.pop(0)
+                    if on_line:
+                        on_line(line)
+            rc = proc.wait()
+        except BaseException:
+            stop_processes()
+            raise
+        finally:
+            finished.set()
+            watcher.join()
 
-    assert proc.stdout is not None
-    try:
-        for raw in proc.stdout:
-            line = raw.strip()
-            if line:
-                lines.append(line)
-                if len(lines) > 200:
-                    lines.pop(0)
-                if on_line:
-                    on_line(line)
-        rc = proc.wait(timeout=timeout)
-    except subprocess.TimeoutExpired as exc:
-        proc.kill()
-        raise _youtube_failure("timed out") from exc
-    finally:
-        if cancel_event and cancel_event.is_set():
-            raise JobCancelled("Job cancelled by user.")
-
-    return rc, "\n".join(lines[-20:])
+    if cancel_event and cancel_event.is_set():
+        raise JobCancelled("Job cancelled by user.")
+    if timed_out.is_set():
+        raise _youtube_failure("timed out")
+    return rc, "\n".join(lines)
 
 
 def _parse_heatmap(info: Dict[str, Any]) -> Optional[List[Dict[str, float]]]:

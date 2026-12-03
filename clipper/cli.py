@@ -4,12 +4,23 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
 from .config import CLIPPING_MODES, JobOptions
 from .env_probe import probe_summary_dict
 from .pipeline import run_url_or_local_pipeline
+
+
+def _configure_macos_tool_path() -> None:
+    if sys.platform != "darwin":
+        return
+    paths = os.get_exec_path()
+    for directory in ("/opt/homebrew/bin", "/usr/local/bin"):
+        if directory not in paths:
+            paths.append(directory)
+    os.environ["PATH"] = os.pathsep.join(paths)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, default=None, help="Custom output folder for generated MP4 files")
     parser.add_argument("--cpu-encode", action="store_true", help="Force libx264 CPU encoding instead of VideoToolbox")
     args = parser.parse_args(argv)
+    _configure_macos_tool_path()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 

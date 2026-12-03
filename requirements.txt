@@ -8,6 +8,7 @@ mlx==0.32.5
 mlx-whisper==0.4.3
 faster-whisper==1.2.1
 yt-dlp==2026.11.23
+yt-dlp-ejs==0.8.0
 google-genai==3.6.1
 fastapi==0.165.0
 uvicorn==0.54.0

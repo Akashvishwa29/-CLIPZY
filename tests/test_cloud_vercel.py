@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import subprocess
+import sys
 import urllib.error
 from pathlib import Path
 from unittest.mock import patch
@@ -67,6 +68,27 @@ def test_cloud_mp4_does_not_leak_signed_url_or_follow_redirect(tmp_path):
             cloud_blob.download_blob_to_file(url, dest)
         assert "signed" not in str(result.value)
     assert not dest.exists()
+
+
+def test_youtube_modes_keep_access_guards_and_use_separate_socket_limits(monkeypatch):
+    for key in ("VERCEL", "VERCEL_ENV", "CLOUD_STREAMING"):
+        monkeypatch.delenv(key, raising=False)
+    for value, expected in (("0", "30"), ("1", "15")):
+        monkeypatch.setenv("VERCEL", value)
+        args = ingest._ytdlp_cmd()
+        assert args[args.index("--socket-timeout") + 1] == expected
+        assert "--ignore-config" in args
+        assert "--no-plugin-dirs" in args
+
+
+def test_youtube_download_timeout_applies_during_silent_subprocess():
+    with pytest.raises(ingest.YouTubeRetrievalError, match="timed out"):
+        ingest._run_cancellable([sys.executable, "-c", "import time; time.sleep(30)"], timeout=1)
+
+
+def test_unrelated_warning_does_not_turn_download_failure_into_age_gate():
+    error = ingest._youtube_failure("WARNING: age verification hint\nERROR: Video unavailable")
+    assert error.code == "unavailable"
 
 
 def test_system_info_reports_cloud_flags(monkeypatch):
